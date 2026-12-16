@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>จอ OLED SSD1306 และ Joystick — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="ch10-i2c.html">← ก่อนหน้า</a><a class="nav" href="ch12-clb.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก PIC16F13145</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. Clock และ Configuration Bits</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html">7. EUSART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 10 บิต (ADCC)</a></li><li><a href="ch09-pwm.html">9. PWM 10 บิต</a></li><li><a href="ch10-i2c.html">10. I2C (MSSP1) และบอร์ด Explorer</a></li><li><a href="ch11-oled.html" class="cur">11. จอ OLED SSD1306 และ Joystick</a><div class="sec"><a href="#ssd1306">จอ OLED SSD1306 บน Explorer</a><a href="#ram">โครงสร้าง RAM: page × column</a><a href="#init">ลำดับ init และ addressing mode</a><a href="#text">แสดงตัวอักษร</a><a href="#graphics">ภาพเคลื่อนไหวโดยไม่มี frame buffer</a><a href="#joystick">Joystick ผ่าน MCP23008</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch12-clb.html">12. Configurable Logic Block (CLB)</a></li><li><a href="ch13-standards.html">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">11</span><div class="chap-no">บทที่ 11</div><h1>จอ OLED SSD1306 และ Joystick</h1><p class="lead">control byte, page/column, วาดโดยไม่มี frame buffer, MCP23008</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul><li>ส่งคำสั่งและข้อมูลไปยัง SSD1306 ด้วย control byte ที่ถูกต้อง</li><li>เข้าใจโครงสร้าง RAM แบบ page × column และวางตัวอักษรหรือรูปบนจอ</li><li>วาดภาพเคลื่อนไหวโดยไม่มี frame buffer และประเมินเวลาที่ใช้</li><li>อ่าน joystick ผ่าน MCP23008 และแปลงค่าเป็นทิศทางด้วยบิต</li></ul></div>
+<h2 id="ssd1306"><span class="n">11.1</span>จอ OLED SSD1306 บน Explorer</h2>
+<p>Explorer มีจอ OLED 1.30 นิ้ว 128×64 จุด ใช้ชิปควบคุม SSD1306 ต่อ I2C ที่ address 0x3D ข้อจำกัดหลักคือภาพเต็มจอใช้ 1,024 ไบต์ เท่ากับ RAM ทั้งหมดของ PIC16F13145 จึง<b>ทำ frame buffer ไม่ได้</b> ต้องเขียนลง RAM ของ SSD1306 (GDDRAM) โดยตรงทีละส่วน</p>
+<table>
+  <tr><th>หัวข้อ</th><th>ค่า</th><th>อ้างอิง</th></tr>
+  <tr><td>I2C address</td><td>0b011110 + SA0 → 0x3C / 0x3D (Explorer = 0x3D)</td><td>SSD1306 §8.1.5</td></tr>
+  <tr><td>ความเร็ว I2C</td><td>clock cycle ≥ 2.5 µs → สูงสุด 400 kHz</td><td>SSD1306 Table 13-6</td></tr>
+  <tr><td>Control byte</td><td><code>0x00</code> = ไบต์ที่ตามมาเป็นคำสั่ง, <code>0x40</code> = ข้อมูล GDDRAM</td><td>§8.1.5.2</td></tr>
+  <tr><td>หลังสั่ง AFh</td><td>รอ ~100 ms ก่อนภาพขึ้น</td><td>§8.9</td></tr>
+  <tr><td>การอ่าน</td><td>I2C เขียนได้อย่างเดียว อ่าน GDDRAM กลับไม่ได้</td><td>§8.1.5</td></tr>
+</table>
+<div class="box note"><b>หมายเหตุ</b><p>User Guide ของ Explorer ไม่ระบุขา RES# ของโมดูล OLED Project 07–12 ตั้ง RA4 = OLED_RESET และ RA5 = OLED_A0 ซึ่งยังไม่มีเอกสารยืนยัน ให้รอ ≥ 100 ms หลังจ่ายไฟก่อน init และตรวจกับบอร์ดจริง</p></div>
+
+<h2 id="ram"><span class="n">11.2</span>โครงสร้าง RAM: page × column</h2>
+<p>GDDRAM แบ่งเป็น 8 page (แถวละ 8 จุด) × 128 column หนึ่งไบต์คือ 8 จุดในแนวตั้ง โดยบิต D0 อยู่บนสุด</p>
+<figure><svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="12">
+<rect x="40" y="20" width="512" height="160" fill="#fff" stroke="#1f2430"/>
+<g stroke="#dde2ea">
+<line x1="40" y1="40" x2="552" y2="40"/><line x1="40" y1="60" x2="552" y2="60"/><line x1="40" y1="80" x2="552" y2="80"/><line x1="40" y1="100" x2="552" y2="100"/><line x1="40" y1="120" x2="552" y2="120"/><line x1="40" y1="140" x2="552" y2="140"/><line x1="40" y1="160" x2="552" y2="160"/></g>
+<text x="8" y="34">P0</text><text x="8" y="54">P1</text><text x="8" y="74">P2</text><text x="8" y="94">P3</text><text x="8" y="114">P4</text><text x="8" y="134">P5</text><text x="8" y="154">P6</text><text x="8" y="174">P7</text>
+<text x="40" y="14">col 0</text><text x="520" y="14">col 127</text>
+<rect x="200" y="60" width="4" height="20" fill="#c8102e"/>
+<line x1="204" y1="70" x2="560" y2="70" stroke="#c8102e"/><text x="562" y="68" fill="#c8102e">1 ไบต์</text>
+<text x="562" y="86" fill="#c8102e" font-size="11">D0 บน … D7 ล่าง</text>
+</svg><figcaption>รูป 11-1 GDDRAM 8 page × 128 column (ไบต์สีแดง = page 2, column 40)</figcaption></figure>
+<p>ตำแหน่งจุด (x, y) อยู่ที่ page = y ÷ 8, column = x, บิต = y mod 8 การเขียนจุดเดียวต้องเขียนทั้งไบต์ และเพราะอ่านกลับไม่ได้ จึงต้องรู้ค่าอีก 7 จุดในไบต์เดียวกันจากโปรแกรมเอง</p>
+
+<h2 id="init"><span class="n">11.3</span>ลำดับ init และ addressing mode</h2>
+<table>
+  <tr><th>คำสั่ง</th><th>ความหมาย</th></tr>
+  <tr><td class="m">AE</td><td>ปิดจอระหว่างตั้งค่า</td></tr>
+  <tr><td class="m">D5 80</td><td>clock divide / oscillator</td></tr>
+  <tr><td class="m">A8 3F</td><td>MUX 64 แถว</td></tr>
+  <tr><td class="m">D3 00 · 40</td><td>display offset 0 · start line 0</td></tr>
+  <tr><td class="m">8D 14</td><td>เปิด charge pump (App Note §2.1)</td></tr>
+  <tr class="hl"><td class="m">20 02</td><td><b>page addressing mode</b> (ใช้คู่กับคำสั่ง B0–B7, 00–0F, 10–1F)</td></tr>
+  <tr><td class="m">A1 · C8</td><td>กลับซ้าย-ขวา · บน-ล่าง ตามการวางโมดูล (ถ้าภาพกลับด้านใช้ A0 / C0)</td></tr>
+  <tr><td class="m">DA 12</td><td>COM pins สำหรับจอ 128×64</td></tr>
+  <tr><td class="m">81 7F</td><td>contrast</td></tr>
+  <tr><td class="m">A4 · A6</td><td>แสดงตาม RAM · ไม่กลับสี</td></tr>
+  <tr><td class="m">AF</td><td>เปิดจอ</td></tr>
+</table>
+<div class="box warn"><b>ระวัง</b><p>คำสั่งตั้งตำแหน่ง <code>B0h–B7h</code> (page), <code>00h–0Fh</code> และ <code>10h–1Fh</code> (column) ใช้ได้<b>เฉพาะ page addressing mode</b> (SSD1306 Table 9-1) Project 07–12 ตั้ง <code>20 00</code> (horizontal) แต่ตั้งตำแหน่งด้วย B0/00/10 ต้องแก้ init เป็น <code>20 02</code> หรือเปลี่ยนไปตั้งตำแหน่งด้วยคำสั่ง <code>21h</code>/<code>22h</code></p></div>
+<pre data-file="drivers/oled.c — ตั้งตำแหน่งใน transaction เดียว (ใช้กับ init 20 02)" data-lang="c"><code><span class="c-p">#define OLED_I2C_ADDR   0x3Du</span>
+
+<span class="c-k">void</span> Oled_SetCursor(<span class="c-k">uint8_t</span> page, <span class="c-k">uint8_t</span> column)
+{
+    <span class="c-k">static</span> <span class="c-k">uint8_t</span> cmd[<span class="c-n">4</span>];                          <span class="c-c">// static: driver อ่านระหว่างส่ง</span>
+
+    cmd[<span class="c-n">0</span>] = <span class="c-n">0x00</span>;                                  <span class="c-c">// control byte: command stream</span>
+    cmd[<span class="c-n">1</span>] = (<span class="c-k">uint8_t</span>)(<span class="c-n">0xB0u</span> | (page &amp; <span class="c-n">0x07u</span>));     <span class="c-c">// page</span>
+    cmd[<span class="c-n">2</span>] = (<span class="c-k">uint8_t</span>)(column &amp; <span class="c-n">0x0Fu</span>);             <span class="c-c">// column ครึ่งล่าง</span>
+    cmd[<span class="c-n">3</span>] = (<span class="c-k">uint8_t</span>)(<span class="c-n">0x10u</span> | (column &gt;&gt; <span class="c-n">4</span>));      <span class="c-c">// column ครึ่งบน</span>
+    (<span class="c-k">void</span>)I2c_WriteBlocking(OLED_I2C_ADDR, cmd, <span class="c-k">sizeof</span> cmd);
+}
+
+<span class="c-k">void</span> Oled_WriteBlock(<span class="c-k">uint8_t</span> page, <span class="c-k">uint8_t</span> column, <span class="c-k">const</span> <span class="c-k">uint8_t</span> *data, <span class="c-k">uint8_t</span> len)
+{
+    <span class="c-k">static</span> <span class="c-k">uint8_t</span> buf[<span class="c-n">1u</span> + OLED_BLOCK_MAX];        <span class="c-c">// 0x40 + ข้อมูล</span>
+    <span class="c-k">uint8_t</span> i;
+
+    <span class="c-k">if</span> (len &gt; OLED_BLOCK_MAX)
+    {
+        len = OLED_BLOCK_MAX;
+    }
+    Oled_SetCursor(page, column);
+    buf[<span class="c-n">0</span>] = <span class="c-n">0x40</span>;                                  <span class="c-c">// control byte: data stream</span>
+    <span class="c-k">for</span> (i = <span class="c-n">0</span>; i &lt; len; i++)
+    {
+        buf[i + <span class="c-n">1u</span>] = data[i];
+    }
+    (<span class="c-k">void</span>)I2c_WriteBlocking(OLED_I2C_ADDR, buf, (<span class="c-k">uint8_t</span>)(len + <span class="c-n">1u</span>));
+}</code></pre>
+<div class="box tip"><b>เคล็ดลับ</b><p>ส่งข้อมูลเป็นก้อนใหญ่ใน transaction เดียว (เช่น 64 ไบต์) แทนทีละไบต์ Project 07 ส่งทีละไบต์ ทำให้ล้างจอใช้เวลาราว 0.3 วินาที</p></div>
+
+<h2 id="text"><span class="n">11.4</span>แสดงตัวอักษร</h2>
+<p>ใช้ font 5×7 เก็บเป็น <code>const</code> (อยู่ใน Flash) ตัวละ 5 ไบต์ เว้นช่อง 1 column จึงได้ 6 column ต่อตัว จอกว้าง 128 จุดแสดงได้ 21 ตัวต่อแถว และมี 8 แถว (page) ข้อความยาวกว่า 21 ตัวต้องแบ่งแถว (Project 07 แบ่ง "Duty Cycle Set Value : XXXX" เป็น 2 แถว)</p>
+<pre data-file="drivers/oled_text.c — เขียนตัวอักษรหนึ่งตัว" data-lang="c"><code>extern <span class="c-k">const</span> <span class="c-k">uint8_t</span> k_font5x7[][<span class="c-n">5</span>];                <span class="c-c">// ASCII 0x20..0x7E</span>
+
+<span class="c-k">void</span> Oled_WriteChar(<span class="c-k">uint8_t</span> page, <span class="c-k">uint8_t</span> column, <span class="c-k">char</span> c)
+{
+    <span class="c-k">static</span> <span class="c-k">uint8_t</span> glyph[<span class="c-n">6</span>];
+    <span class="c-k">uint8_t</span> i;
+
+    <span class="c-k">if</span> ((c &lt; <span class="c-n">0x20</span>) || (c &gt; <span class="c-n">0x7E</span>))
+    {
+        c = <span class="c-s">'?'</span>;
+    }
+    <span class="c-k">for</span> (i = <span class="c-n">0</span>; i &lt; <span class="c-n">5u</span>; i++)
+    {
+        glyph[i] = k_font5x7[(<span class="c-k">uint8_t</span>)(c - <span class="c-n">0x20</span>)][i];
+    }
+    glyph[<span class="c-n">5</span>] = <span class="c-n">0x00</span>;                                 <span class="c-c">// ช่องว่างระหว่างตัว</span>
+    Oled_WriteBlock(page, column, glyph, <span class="c-n">6</span>);
+}</code></pre>
+<div class="box std"><b>มาตรฐานทีม</b><p>ภาพกราฟิกและ font ต้องออกแบบเองหรือมีสิทธิ์ใช้ ห้ามคัดลอกตัวละครหรือโลโก้ของผู้อื่น (เช่นไดโนเสาร์และฉากของเกมใน Chrome ที่ใช้ใน Project 10–12) ไปใช้ในงานที่เผยแพร่</p></div>
+
+<h2 id="graphics"><span class="n">11.5</span>ภาพเคลื่อนไหวโดยไม่มี frame buffer</h2>
+<p>เมื่อวัตถุเลื่อน ต้องลบภาพเก่าและวาดภาพใหม่ วิธีที่ใช้ใน Project 09–12 คือ <b>คำนวณไบต์ของฉากทีละคอลัมน์</b> จากข้อมูลทั้งหมด (พื้นหลัง, ตัวละคร, ลูกไฟ) แล้ววาดเฉพาะกรอบที่ครอบตำแหน่งเก่าและใหม่</p>
+<ol class="steps">
+<li><b>เก็บรูปเป็น const</b> — แต่ละแถวเป็น <code>uint16_t</code> หรือ array ของไบต์ บิต 0 = จุดซ้ายสุด</li>
+<li><b>ฟังก์ชัน Scene_Byte(x, page)</b> — เริ่มจากไบต์พื้นหลัง แล้ว OR จุดของวัตถุที่ทับคอลัมน์นั้น คำนวณทีละจุดเฉพาะคอลัมน์ที่มีวัตถุอยู่</li>
+<li><b>Redraw เฉพาะกรอบ</b> — หากรอบที่ครอบตำแหน่งเก่ารวมกับใหม่ แล้ววาดทีละ page ด้วย buffer <code>static</code> ขนาด ≤ OLED_BLOCK_MAX</li>
+</ol>
+<pre data-file="app/scene.c — รวมพื้นหลังกับวัตถุทีละคอลัมน์ (แนวทางจาก Project 12)" data-lang="c"><code><span class="c-k">static</span> <span class="c-k">uint8_t</span> scene_byte(<span class="c-k">uint8_t</span> x, <span class="c-k">uint8_t</span> page)
+{
+    <span class="c-k">uint8_t</span> data = Background_Byte((<span class="c-k">uint8_t</span>)((x + s_bg_scroll) &amp; (BG_WORLD_WIDTH - <span class="c-n">1u</span>)), page);
+    <span class="c-k">uint8_t</span> bit;
+    <span class="c-k">uint8_t</span> y;
+
+    <span class="c-c">// คำนวณทีละจุดเฉพาะคอลัมน์ที่มีตัวละครหรือลูกไฟ</span>
+    <span class="c-k">if</span> (sprite_covers_column(x) || ball_covers_column(x))
+    {
+        <span class="c-k">for</span> (bit = <span class="c-n">0</span>; bit &lt; <span class="c-n">8u</span>; bit++)
+        {
+            y = (<span class="c-k">uint8_t</span>)(page * <span class="c-n">8u</span> + bit);
+            <span class="c-k">if</span> (sprite_pixel(x, y) || ball_pixel(x, y))
+            {
+                data |= (<span class="c-k">uint8_t</span>)(<span class="c-n">1u</span> &lt;&lt; bit);
+            }
+        }
+    }
+    <span class="c-k">return</span> data;
+}</code></pre>
+
+<h3>งบเวลา</h3>
+<div class="formula"><span class="lbl">สูตร 11-1 เวลาส่งข้อมูลไป OLED</span>
+เวลา ≈ จำนวนไบต์บนบัส × 9 ÷ f<sub>SCL</sub><br>
+เต็มจอ (ข้อมูล 1,024 B + ตั้งตำแหน่ง 3 คำสั่งแยก transaction 16 ครั้ง) ≈ 1,200 B → ≈ 108 ms ที่ 100 kHz<br>
+เมื่อรวมตั้งตำแหน่งเป็น transaction เดียวและใช้ 400 kHz → ≈ 27 ms</div>
+<div class="ex"><h3>กรณีศึกษา: พื้นหลังเลื่อน (Project 12)</h3>
+<p>ทุกครั้งที่ตัวละครเดินซ้ายหรือขวา พื้นหลังเลื่อนทั้งจอ จึงต้องวาดใหม่ทั้งจอราว 108 ms ที่ 100 kHz ซึ่งเกินรอบอ่าน joystick 100 ms ตัวละครจึงเดินช้ากว่าที่ตั้งไว้ วิธีแก้คือตั้ง I2C 400 kHz ใน MCC (SSP1ADD = 19), รวมคำสั่งตั้งตำแหน่งเป็น transaction เดียว และวัดเวลาจริงบนบอร์ด</p></div>
+
+<h2 id="joystick"><span class="n">11.6</span>Joystick ผ่าน MCP23008</h2>
+<p>Joystick 5 ทางและปุ่ม SW1–SW3 บน Explorer ต่อกับ I/O Expander 2 (MCP23008) ที่ address 0x24 ทุกขาเป็น active low (กด = 0)</p>
+<table>
+  <tr><th>บิต GPIO</th><th>สัญญาณ</th><th>ค่าที่อ่านได้เมื่อกดอย่างเดียว</th></tr>
+  <tr><td>GP0</td><td>J-UP</td><td>254 (0xFE)</td></tr>
+  <tr><td>GP1</td><td>J-LEFT</td><td>253 (0xFD)</td></tr>
+  <tr><td>GP2</td><td>J-DOWN</td><td>251 (0xFB)</td></tr>
+  <tr><td>GP3</td><td>J-RIGHT</td><td>247 (0xF7)</td></tr>
+  <tr><td>GP4</td><td>J-PUSH</td><td>239 (0xEF)</td></tr>
+  <tr><td>GP5 / GP6 / GP7</td><td>SW3 / SW2 / SW1</td><td>223 / 191 / 127</td></tr>
+</table>
+<p>ทิศทแยงเป็นการกดสองบิตพร้อมกัน เช่น UP+RIGHT = 246, UP+LEFT = 252, DOWN+RIGHT = 243, DOWN+LEFT = 249</p>
+<pre data-file="drivers/joystick.c — init และอ่าน GPIO ของ MCP23008" data-lang="c"><code><span class="c-p">#define I2C_ADDR_EXPANDER2   0x24u</span>
+<span class="c-p">#define MCP23008_IODIR       0x00u</span>
+<span class="c-p">#define MCP23008_GPPU        0x06u</span>
+<span class="c-p">#define MCP23008_GPIO        0x09u</span>
+
+<span class="c-k">bool</span> Joystick_Init(<span class="c-k">void</span>)
+{
+    <span class="c-k">static</span> <span class="c-k">uint8_t</span> cfg_dir[<span class="c-n">2</span>] = { MCP23008_IODIR, <span class="c-n">0xFF</span> };   <span class="c-c">// ทุกขาเป็น input</span>
+    <span class="c-k">static</span> <span class="c-k">uint8_t</span> cfg_pu[<span class="c-n">2</span>]  = { MCP23008_GPPU,  <span class="c-n">0xFF</span> };   <span class="c-c">// เปิด pull-up ทุกขา</span>
+
+    <span class="c-k">return</span> I2c_WriteBlocking(I2C_ADDR_EXPANDER2, cfg_dir, <span class="c-n">2</span>)
+        &amp;&amp; I2c_WriteBlocking(I2C_ADDR_EXPANDER2, cfg_pu, <span class="c-n">2</span>);
+}
+
+<span class="c-k">bool</span> Joystick_Read(<span class="c-k">uint8_t</span> *gpio)
+{
+    <span class="c-k">static</span> <span class="c-k">uint8_t</span> reg = MCP23008_GPIO;
+    <span class="c-k">static</span> <span class="c-k">uint8_t</span> value;
+
+    <span class="c-k">if</span> (!I2C1_WriteRead(I2C_ADDR_EXPANDER2, &amp;reg, <span class="c-n">1</span>, &amp;value, <span class="c-n">1</span>) || !I2c_WaitDone())
+    {
+        <span class="c-k">return</span> <span class="c-k">false</span>;
+    }
+    *gpio = value;
+    <span class="c-k">return</span> <span class="c-k">true</span>;
+}</code></pre>
+
+<h3>แปลงค่าเป็นทิศทางด้วยบิต</h3>
+<p>Project 09–12 เทียบค่าทั้งไบต์ (เช่น <code>case 247:</code>) ซึ่งทำงานผิดเมื่อมีปุ่มอื่นกดค้างอยู่ หรือเมื่อกดเดินพร้อม J-PUSH ให้กลับบิตแล้ว mask แยกทิศกับปุ่ม</p>
+<pre data-file="app/main.c — ใช้ joystick ทุก 100 ms (แนวทางจาก Project 11)" data-lang="c"><code><span class="c-p">#define JOY_UP      0x01u</span>
+<span class="c-p">#define JOY_LEFT    0x02u</span>
+<span class="c-p">#define JOY_DOWN    0x04u</span>
+<span class="c-p">#define JOY_RIGHT   0x08u</span>
+<span class="c-p">#define JOY_PUSH    0x10u</span>
+<span class="c-p">#define JOY_DIR_MASK (JOY_UP | JOY_LEFT | JOY_DOWN | JOY_RIGHT)</span>
+
+<span class="c-p">#define RC_MASK     0x07u      // RC0..RC2</span>
+<span class="c-p">#define RC_WALK     0x00u      // RC0, RC1, RC2 = L, L, L</span>
+<span class="c-p">#define RC_FIRE     0x06u      // RC0, RC1, RC2 = L, H, H</span>
+
+<span class="c-k">static</span> <span class="c-k">void</span> joystick_task(<span class="c-k">void</span>)
+{
+    <span class="c-k">uint8_t</span> gpio;
+    <span class="c-k">uint8_t</span> pressed = <span class="c-n">0</span>;
+
+    <span class="c-k">if</span> (Joystick_Read(&amp;gpio))
+    {
+        pressed = (<span class="c-k">uint8_t</span>)~gpio;                   <span class="c-c">// 1 = กด</span>
+    }
+    Fireball_Step((pressed &amp; JOY_PUSH) != <span class="c-n">0u</span>);       <span class="c-c">// ลูกไฟบินต่อแม้อ่านไม่สำเร็จ</span>
+
+    <span class="c-k">if</span> ((pressed &amp; JOY_DIR_MASK) != <span class="c-n">0u</span>)
+    {
+        Sprite_Move(pressed &amp; JOY_DIR_MASK);         <span class="c-c">// ทแยง = สองบิตพร้อมกัน</span>
+        LATC = (<span class="c-k">uint8_t</span>)((LATC &amp; (<span class="c-k">uint8_t</span>)~RC_MASK) | RC_WALK);
+    }
+    <span class="c-k">else</span>
+    {
+        Sprite_Stand();
+    }
+    <span class="c-k">if</span> ((pressed &amp; JOY_PUSH) != <span class="c-n">0u</span>)
+    {
+        LATC = (<span class="c-k">uint8_t</span>)((LATC &amp; (<span class="c-k">uint8_t</span>)~RC_MASK) | RC_FIRE);
+    }
+}</code></pre>
+<div class="box note"><b>หมายเหตุ</b><p>RC2 คือ LED0 บน Curiosity Nano ซึ่งเป็น active low สถานะ "High" ของโจทย์จึงหมายถึง LED ดับ</p></div>
+
+<h2 id="exercise"><span class="n">11.7</span>แบบฝึกหัด</h2>
+<ol>
+<li>จุด (x, y) = (100, 37) อยู่ที่ page, column และบิตใด</li>
+<li>คำนวณเวลาวาดรูป 44×47 จุดหนึ่งครั้ง (กี่ page × กี่ column) ที่ 100 kHz และ 400 kHz</li>
+<li>เขียน <code>Oled_Clear()</code> ที่ส่งทีละ 64 ไบต์ และวัดเวลาจริงด้วยการสลับขา</li>
+</ol>
+
+<div class="pager"><a href="ch10-i2c.html"><small>← ก่อนหน้า</small>บทที่ 10 I2C (MSSP1) และบอร์ด Explorer</a><a class="nx" href="ch12-clb.html"><small>ถัดไป →</small>บทที่ 12 Configurable Logic Block (CLB)</a></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>

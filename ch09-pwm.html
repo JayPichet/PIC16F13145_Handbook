@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PWM 10 บิต — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="ch08-adc.html">← ก่อนหน้า</a><a class="nav" href="ch10-i2c.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก PIC16F13145</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. Clock และ Configuration Bits</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html">7. EUSART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 10 บิต (ADCC)</a></li><li><a href="ch09-pwm.html" class="cur">9. PWM 10 บิต</a><div class="sec"><a href="#pwm">PWM 10 บิต</a><a href="#formula">คาบและความละเอียด</a><a href="#pin">ส่งออกขาด้วย PPS</a><a href="#adc2duty">แปลงค่า ADC เป็น duty</a><a href="#activelow">LED active low</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch10-i2c.html">10. I2C (MSSP1) และบอร์ด Explorer</a></li><li><a href="ch11-oled.html">11. จอ OLED SSD1306 และ Joystick</a></li><li><a href="ch12-clb.html">12. Configurable Logic Block (CLB)</a></li><li><a href="ch13-standards.html">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">9</span><div class="chap-no">บทที่ 9</div><h1>PWM 10 บิต</h1><p class="lead">คาบจาก Timer2, ความละเอียด, duty จากค่า ADC</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul><li>คำนวณคาบและความละเอียดของ PWM จาก Timer2</li><li>ตั้ง PWM1 ใน MCC และส่งออกขาด้วย PPS</li><li>แปลงค่า ADC เป็น duty โดยไม่ผิดสเกล</li><li>ขับ LED active low ด้วย PWM ให้สว่างตามค่าที่ต้องการ</li></ul></div>
+<h2 id="pwm"><span class="n">9.1</span>PWM 10 บิต</h2>
+<p>PIC16F13145 มี PWM 10 บิต 2 ตัว (PWM1, PWM2) และ CCP อีก 2 ตัวที่ทำ PWM ได้ PWM ใช้ Timer2 เป็นฐานเวลา: คาบมาจาก <code>T2PR</code> และ duty มาจาก register <code>PWMxDCH:PWMxDCL</code></p>
+
+<h2 id="formula"><span class="n">9.2</span>คาบและความละเอียด</h2>
+<div class="formula"><span class="lbl">สูตร 9-1 PWM จาก Timer2 (Tosc = 1/FOSC)</span>
+คาบ PWM = (T2PR + 1) × 4 × Tosc × prescaler<br>
+duty = PWMxDC ÷ (4 × (T2PR + 1))<br>
+ค่าเต็มสเกล = 4 × (T2PR + 1)<br>
+Project 04: T2PR = 249, 1:128 → คาบ 4 ms (250 Hz), เต็มสเกล = <b>1000</b> (ไม่ใช่ 1023)</div>
+<table>
+  <tr><th>T2PR</th><th>prescaler</th><th>ความถี่ PWM (FOSC 32 MHz)</th><th>เต็มสเกล</th><th>ความละเอียด</th></tr>
+  <tr><td>255</td><td>1:1</td><td>31.25 kHz</td><td>1024</td><td>10 บิต</td></tr>
+  <tr><td>249</td><td>1:1</td><td>32 kHz</td><td>1000</td><td>~10 บิต</td></tr>
+  <tr><td>199</td><td>1:1</td><td>40 kHz</td><td>800</td><td>~9.6 บิต</td></tr>
+  <tr class="hl"><td>249</td><td>1:128</td><td>250 Hz</td><td>1000</td><td>~10 บิต</td></tr>
+</table>
+<p>duty 10 บิตแบ่งเก็บใน 2 register: <code>PWMxDCH</code> เก็บบิต 9–2 และบิต 7–6 ของ <code>PWMxDCL</code> เก็บบิต 1–0</p>
+<pre data-file="pwm1.c — ที่ MCC สร้าง (Project 04)" data-lang="c"><code>PWM1CON = <span class="c-n">0x80</span>;          <span class="c-c">// เปิด PWM1, active high</span>
+PWM1DCH = <span class="c-n">0x7C</span>;          <span class="c-c">// duty = (0x7C &lt;&lt; 2) | (0xC0 &gt;&gt; 6) = 499 -&gt; 50%</span>
+PWM1DCL = <span class="c-n">0xC0</span>;
+
+<span class="c-k">void</span> PWM1_LoadDutyValue(<span class="c-k">uint16_t</span> dutyValue)
+{
+    PWM1DCH = (<span class="c-k">uint8_t</span>)((dutyValue &amp; <span class="c-n">0x03FCu</span>) &gt;&gt; <span class="c-n">2</span>);
+    PWM1DCL = (<span class="c-k">uint8_t</span>)((dutyValue &amp; <span class="c-n">0x0003u</span>) &lt;&lt; <span class="c-n">6</span>);
+}</code></pre>
+
+<h2 id="pin"><span class="n">9.3</span>ส่งออกขาด้วย PPS</h2>
+<p>รหัส PPS ของ PWM1 คือ <code>0x2C</code> และ PWM2 คือ <code>0x2D</code> Project 04 ส่ง PWM1 ออกที่ RC2 (LED0) ด้วย <code>RC2PPS = 0x2C</code> ส่วน Project 07 ส่งออกที่ RC6 ด้วย <code>RC6PPS = 0x2C</code></p>
+<div class="box warn"><b>ระวัง</b><p>ใน Project 07–12 ไฟล์ PWM ถูก copy เข้า <code>mcc_generated_files</code> เอง แต่ <code>config.mc3</code> ไม่มีโมดูล PWM ทำให้ <code>SYSTEM_Initialize()</code> ไม่เรียก <code>PWM1_Initialize()</code> และ PWM ไม่ทำงาน ต้องเพิ่ม PWM ใน MCC แล้วกด Generate เท่านั้น</p></div>
+
+<h2 id="adc2duty"><span class="n">9.4</span>แปลงค่า ADC เป็น duty</h2>
+<p>ADC ให้ค่า 0–1023 แต่ duty เต็มสเกลคือ 1000 ถ้าใส่ค่า ADC ตรง ๆ ค่าที่เกิน 1000 จะค้างที่ 100% ให้ scale ก่อน และเรียก <code>PWM1_LoadDutyValue()</code> เฉพาะเมื่อมีค่าใหม่</p>
+<pre data-file="main.c — Project 04 ตามมาตรฐาน (ส่วน while(1))" data-lang="c"><code><span class="c-p">#define ADC_MAX        1023u</span>
+<span class="c-p">#define PWM_DUTY_MAX   1000u        // 4 x (T2PR + 1)</span>
+
+<span class="c-k">static</span> <span class="c-k">uint16_t</span> adc_to_duty(<span class="c-k">uint16_t</span> adc)
+{
+    <span class="c-k">return</span> (<span class="c-k">uint16_t</span>)(((<span class="c-k">uint32_t</span>)adc * PWM_DUTY_MAX) / ADC_MAX);   <span class="c-c">// ทำใน main ไม่ใช่ ISR</span>
+}
+
+<span class="c-c">/* ใน while(1) */</span>
+<span class="c-k">if</span> (s_avg_ready)
+{
+    s_avg_ready = <span class="c-k">false</span>;
+    duty = adc_to_duty(adc_avg_get());
+    PWM1_LoadDutyValue(duty);                 <span class="c-c">// อัปเดตเมื่อมีค่าใหม่เท่านั้น</span>
+}</code></pre>
+
+<h2 id="activelow"><span class="n">9.5</span>LED active low</h2>
+<p>LED0 ติดเมื่อขาเป็น Low ดังนั้น duty สูง = LED หรี่ ถ้าต้องการให้สว่างตามค่า ADC มีสองทาง</p>
+<ul>
+<li>ตั้ง PWM polarity = active low ใน MCC (สลับขั้วด้วยฮาร์ดแวร์)</li>
+<li>หรือส่ง <code>PWM_DUTY_MAX - duty</code> แทน</li>
+</ul>
+<div class="box tip"><b>เคล็ดลับ</b><p>ตาคนรับรู้ความสว่างแบบไม่เป็นเส้นตรง ถ้าต้องการให้หมุน potentiometer แล้วสว่างเพิ่มอย่างสม่ำเสมอ ให้ใช้ตาราง gamma แบบ <code>const</code> 32–64 ช่องแทนการคำนวณ</p></div>
+
+<h2 id="exercise"><span class="n">9.6</span>แบบฝึกหัด</h2>
+<ol>
+<li>ตั้ง PWM 20 kHz ที่ FOSC 32 MHz: หา T2PR, prescaler และเต็มสเกล</li>
+<li>ถ้า duty = 250 ที่เต็มสเกล 1000 ค่า PWM1DCH และ PWM1DCL เป็นเท่าไร</li>
+<li>แก้ <code>adc_to_duty()</code> ให้ใช้ shift แทนการหาร โดยยอมให้คลาดได้ไม่เกิน 0.5%</li>
+</ol>
+
+<div class="pager"><a href="ch08-adc.html"><small>← ก่อนหน้า</small>บทที่ 8 ADC 10 บิต (ADCC)</a><a class="nx" href="ch10-i2c.html"><small>ถัดไป →</small>บทที่ 10 I2C (MSSP1) และบอร์ด Explorer</a></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>สูตร ค่า Register และคำศัพท์ — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="appx-a-board.html">← ก่อนหน้า</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก PIC16F13145</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. Clock และ Configuration Bits</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html">7. EUSART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 10 บิต (ADCC)</a></li><li><a href="ch09-pwm.html">9. PWM 10 บิต</a></li><li><a href="ch10-i2c.html">10. I2C (MSSP1) และบอร์ด Explorer</a></li><li><a href="ch11-oled.html">11. จอ OLED SSD1306 และ Joystick</a></li><li><a href="ch12-clb.html">12. Configurable Logic Block (CLB)</a></li><li><a href="ch13-standards.html">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด</a></li><li><a href="appx-b-reference.html" class="cur">ข — สูตร ค่า Register และคำศัพท์</a><div class="sec"><a href="#formulas">สูตรทั้งหมดในเล่ม (FOSC = 32 MHz)</a><a href="#registers">ค่า Register ที่ใช้บ่อย</a><a href="#oled">คำสั่ง SSD1306 ที่ใช้</a><a href="#glossary">อภิธานศัพท์</a></div></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">ข</span><div class="chap-no">ภาคผนวก ข</div><h1>สูตร ค่า Register และคำศัพท์</h1><p class="lead">สรุปทุกสูตรในเล่ม + อภิธานศัพท์</p></header>
+<h2 id="formulas"><span class="n">ข.1</span>สูตรทั้งหมดในเล่ม (FOSC = 32 MHz)</h2>
+<table>
+  <tr><th>เรื่อง</th><th>สูตร</th><th>ตัวอย่าง</th></tr>
+  <tr><td>Instruction cycle</td><td>T<sub>CY</sub> = 4 ÷ FOSC</td><td>125 ns (8 MIPS)</td></tr>
+  <tr><td>Timer0 16 บิต</td><td>reload = 65,536 − T × f<sub>clk</sub> ÷ prescaler</td><td>1 ms, HFINTOSC, 1:1 → 0x8300</td></tr>
+  <tr><td>Timer2</td><td>T = (T2PR + 1) × prescaler ÷ (FOSC/4)</td><td>1 ms: 1:32, T2PR = 0xF9 · 4 ms: 1:128, T2PR = 0xF9</td></tr>
+  <tr><td>EUSART (BRG16 = 1, BRGH = 1)</td><td>SP1BRG = FOSC ÷ (4 × baud) − 1</td><td>9600 → 832 (9,604 baud)</td></tr>
+  <tr><td>ADC clock (ADCS = 0)</td><td>f<sub>ADC</sub> = FOSC ÷ (2 × (ADCLK + 1))</td><td>ADCLK = 15 → TAD = 1 µs</td></tr>
+  <tr><td>ADC result</td><td>ADRES = V<sub>in</sub> ÷ V<sub>ref+</sub> × 1023</td><td>3.3 V → 1 LSB ≈ 3.2 mV</td></tr>
+  <tr><td>PWM period</td><td>(T2PR + 1) × 4 × Tosc × prescaler</td><td>T2PR = 249, 1:128 → 4 ms</td></tr>
+  <tr><td>PWM เต็มสเกล</td><td>4 × (T2PR + 1)</td><td>T2PR = 249 → 1000</td></tr>
+  <tr><td>I2C (MSSP)</td><td>f<sub>SCL</sub> = FOSC ÷ (4 × (SSP1ADD + 1))</td><td>100 kHz → 79 · 400 kHz → 19</td></tr>
+  <tr><td>เวลาบน I2C</td><td>ไบต์ × 9 ÷ f<sub>SCL</sub></td><td>1,024 B ที่ 100 kHz ≈ 92 ms</td></tr>
+  <tr><td>UART ต่อตัวอักษร (8N1)</td><td>10 ÷ baud</td><td>9600 → 1.04 ms</td></tr>
+  <tr><td>OLED ตำแหน่งจุด</td><td>page = y ÷ 8, bit = y mod 8, column = x</td><td>(100, 37) → page 4, bit 5</td></tr>
+  <tr><td>PPS input</td><td>(พอร์ต &lt;&lt; 3) | บิต; A = 0, B = 1, C = 2</td><td>RC5 → 0x15, RB4 → 0x0C</td></tr>
+</table>
+
+<h2 id="registers"><span class="n">ข.2</span>ค่า Register ที่ใช้บ่อย</h2>
+<table>
+  <tr><th>Register</th><th>ค่า</th><th>ความหมาย</th></tr>
+  <tr><td class="m">OSCFRQ</td><td class="m">5</td><td>HFINTOSC 32 MHz</td></tr>
+  <tr><td class="m">TMR0H:TMR0L</td><td class="m">0x83:0x00</td><td>Timer0 1 ms</td></tr>
+  <tr><td class="m">T2PR</td><td class="m">0xF9</td><td>Timer2 นับ 250</td></tr>
+  <tr><td class="m">SP1BRGH:SP1BRGL</td><td class="m">0x03:0x40</td><td>9600 baud</td></tr>
+  <tr><td class="m">TX1STA / RC1STA / BAUD1CON</td><td class="m">0x26 / 0x90 / 0x48</td><td>8N1, BRGH = 1, BRG16 = 1</td></tr>
+  <tr><td class="m">ADPCH / ADACT / ADCLK</td><td class="m">2 / 4 / 15</td><td>ANA2, ทริก TMR2, FOSC/32</td></tr>
+  <tr><td class="m">PWM1CON</td><td class="m">0x80</td><td>เปิด PWM1</td></tr>
+  <tr><td class="m">SSP1ADD</td><td class="m">0x4F / 0x13</td><td>I2C 100 / 400 kHz</td></tr>
+  <tr><td class="m">RC4PPS / RX1PPS</td><td class="m">0x13 / 0x15</td><td>UART ไป virtual COM</td></tr>
+  <tr><td class="m">RB4PPS / SSP1DATPPS</td><td class="m">0x1C / 0x0C</td><td>SDA1 ที่ RB4</td></tr>
+  <tr><td class="m">RB6PPS / SSP1CLKPPS</td><td class="m">0x1B / 0x0E</td><td>SCL1 ที่ RB6</td></tr>
+  <tr><td class="m">RxyPPS</td><td class="m">0x2C / 0x2D</td><td>PWM1 / PWM2</td></tr>
+  <tr><td class="m">RxyPPS</td><td class="m">0x24–0x2B</td><td>CLBPPSOUT0–7</td></tr>
+</table>
+
+<h2 id="oled"><span class="n">ข.3</span>คำสั่ง SSD1306 ที่ใช้</h2>
+<table>
+  <tr><th>คำสั่ง</th><th>ความหมาย</th></tr>
+  <tr><td class="m">0x00 / 0x40</td><td>control byte: คำสั่ง / ข้อมูล</td></tr>
+  <tr><td class="m">AE / AF</td><td>ปิด / เปิดจอ</td></tr>
+  <tr><td class="m">20 02</td><td>page addressing mode</td></tr>
+  <tr><td class="m">B0–B7</td><td>เลือก page (page mode)</td></tr>
+  <tr><td class="m">00–0F, 10–1F</td><td>column ครึ่งล่าง / ครึ่งบน (page mode)</td></tr>
+  <tr><td class="m">21 / 22</td><td>ช่วง column / page (horizontal, vertical mode)</td></tr>
+  <tr><td class="m">8D 14</td><td>เปิด charge pump</td></tr>
+  <tr><td class="m">81 xx</td><td>contrast</td></tr>
+  <tr><td class="m">A0/A1, C0/C8</td><td>กลับซ้าย-ขวา, บน-ล่าง</td></tr>
+  <tr><td class="m">2E</td><td>หยุด scroll</td></tr>
+</table>
+
+<h2 id="glossary"><span class="n">ข.4</span>อภิธานศัพท์</h2>
+<table>
+  <tr><th>คำ</th><th>ความหมาย</th></tr>
+  <tr><td>ADCC</td><td>ADC with Computation — ADC 10 บิตที่เฉลี่ย กรอง และเทียบ threshold ได้เอง</td></tr>
+  <tr><td>ANSEL</td><td>register เลือกว่าขาเป็น analog หรือ digital</td></tr>
+  <tr><td>Atomic</td><td>การอ่าน/เขียนที่ไม่ถูก interrupt แทรกกลางทาง</td></tr>
+  <tr><td>BLE</td><td>Basic Logic Element — หน่วยย่อยของ CLB มี LUT 4 input + flip-flop</td></tr>
+  <tr><td>Callback</td><td>ฟังก์ชันที่ลงทะเบียนกับ driver ของ MCC แล้วถูกเรียกจาก ISR</td></tr>
+  <tr><td>CLB</td><td>Configurable Logic Block — วงจรลอจิกที่โปรแกรมได้ 32 BLE</td></tr>
+  <tr><td>CLC</td><td>Configurable Logic Cell — เกตลอจิกที่ตั้งค่าได้ 4 ตัว</td></tr>
+  <tr><td>DFP</td><td>Device Family Pack — ไฟล์ข้อมูลชิปสำหรับ compiler และ MCC</td></tr>
+  <tr><td>EUSART</td><td>Enhanced Universal Synchronous Asynchronous Receiver Transmitter</td></tr>
+  <tr><td>Frame buffer</td><td>สำเนาภาพทั้งจอใน RAM — ทำไม่ได้บนชิปนี้</td></tr>
+  <tr><td>GDDRAM</td><td>RAM ภายในจอ SSD1306 ที่เก็บภาพ</td></tr>
+  <tr><td>HFINTOSC</td><td>oscillator ภายในความถี่สูง (สูงสุด 32 MHz)</td></tr>
+  <tr><td>ISR</td><td>Interrupt Service Routine</td></tr>
+  <tr><td>LAT / PORT / TRIS</td><td>register ค่าออก / ระดับจริงที่ขา / ทิศทางขา</td></tr>
+  <tr><td>LUT</td><td>Look-Up Table — ตารางผลลัพธ์ของฟังก์ชันลอจิก</td></tr>
+  <tr><td>LVP</td><td>Low-Voltage Programming — ต้องเปิดเพื่อให้ debugger บนบอร์ดโปรแกรมได้</td></tr>
+  <tr><td>MCC Melody</td><td>ตัวสร้างโค้ด init และ driver ของ Microchip</td></tr>
+  <tr><td>MSSP</td><td>Host Synchronous Serial Port — ทำ I2C หรือ SPI</td></tr>
+  <tr><td>Page (OLED)</td><td>แถวสูง 8 จุดของจอ SSD1306</td></tr>
+  <tr><td>PMD</td><td>Peripheral Module Disable — ปิด peripheral ที่ไม่ใช้</td></tr>
+  <tr><td>PPS</td><td>Peripheral Pin Select — เลือกขาของ peripheral</td></tr>
+  <tr><td>SAF</td><td>Storage Area Flash — Flash 128 words ท้ายหน่วยความจำ ใช้เก็บข้อมูล</td></tr>
+  <tr><td>TAD</td><td>คาบ clock ของ ADC</td></tr>
+  <tr><td>Torn read</td><td>อ่านค่าหลายไบต์ได้ไม่ครบชุดเพราะ ISR เขียนแทรก</td></tr>
+  <tr><td>volatile</td><td>บอก compiler ว่าตัวแปรเปลี่ยนได้จากนอกโฟลว์ปกติ (ISR)</td></tr>
+  <tr><td>WWDT</td><td>Windowed Watchdog Timer</td></tr>
+</table>
+
+<div class="pager"><a href="appx-a-board.html"><small>← ก่อนหน้า</small>ภาคผนวก ก แผนผังขาบอร์ด</a><span></span></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>

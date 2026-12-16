@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>I2C (MSSP1) และบอร์ด Explorer — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="ch09-pwm.html">← ก่อนหน้า</a><a class="nav" href="ch11-oled.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก PIC16F13145</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. Clock และ Configuration Bits</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html">7. EUSART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 10 บิต (ADCC)</a></li><li><a href="ch09-pwm.html">9. PWM 10 บิต</a></li><li><a href="ch10-i2c.html" class="cur">10. I2C (MSSP1) และบอร์ด Explorer</a><div class="sec"><a href="#bus">บัส I2C</a><a href="#mssp">MSSP1 โหมด I2C Host</a><a href="#api">Driver แบบ non-blocking</a><a href="#example">ตัวอย่าง: อ่านอุณหภูมิจาก MCP9808</a><a href="#explorer">อุปกรณ์ I2C บน Explorer</a><a href="#speed">100 kHz หรือ 400 kHz</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch11-oled.html">11. จอ OLED SSD1306 และ Joystick</a></li><li><a href="ch12-clb.html">12. Configurable Logic Block (CLB)</a></li><li><a href="ch13-standards.html">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">10</span><div class="chap-no">บทที่ 10</div><h1>I2C (MSSP1) และบอร์ด Explorer</h1><p class="lead">ความเร็ว, address, driver แบบ non-blocking, อุปกรณ์บน Explorer</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul><li>อธิบายการทำงานของบัส I2C และหน้าที่ของ pull-up</li><li>คำนวณ SSP1ADD สำหรับ 100 kHz และ 400 kHz</li><li>ใช้ driver I2C แบบ non-blocking ของ MCC ได้ถูกต้อง</li><li>รู้ address ของอุปกรณ์บนบอร์ด Explorer</li></ul></div>
+<h2 id="bus"><span class="n">10.1</span>บัส I2C</h2>
+<p>I2C ใช้สายสองเส้น คือ SDA (ข้อมูล) และ SCL (clock) ทั้งสองเส้นเป็น open-drain จึงต้องมีตัวต้านทาน pull-up อุปกรณ์หลายตัวต่อบนบัสเดียวกันโดยแยกด้วย address 7 บิต host (PIC16F13145) เป็นผู้สร้าง clock และเริ่มทุก transaction</p>
+<table>
+  <tr><th>บอร์ด</th><th>Pull-up</th><th>หมายเหตุ</th></tr>
+  <tr><td>Curiosity Nano อย่างเดียว</td><td>ไม่มี</td><td>ต้องต่อ pull-up ภายนอก (เช่น 4.7 kΩ)</td></tr>
+  <tr><td>เสียบบน Explorer</td><td>2.7 kΩ / 5.1 kΩ</td><td>SDA/SCL อยู่ช่อง COM ของ socket, สวิตช์ S500 แยกบัส (DS50003716 §6.3.1)</td></tr>
+</table>
+
+<h2 id="mssp"><span class="n">10.2</span>MSSP1 โหมด I2C Host</h2>
+<div class="formula"><span class="lbl">สูตร 10-1 ความเร็ว I2C</span>
+f<sub>SCL</sub> = FOSC ÷ (4 × (SSP1ADD + 1))<br>
+100 kHz ที่ 32 MHz → SSP1ADD = <b>79 (0x4F)</b><br>
+400 kHz ที่ 32 MHz → SSP1ADD = <b>19 (0x13)</b></div>
+<table>
+  <tr><th>ช่องใน MCC (I2C1 Host)</th><th>ค่า</th><th>ผลในโค้ด</th></tr>
+  <tr><td>Speed</td><td>100 kHz</td><td><code>SSP1ADD = 0x4F</code></td></tr>
+  <tr><td>Interrupt Driven</td><td>Enable</td><td><code>SSP1IE = 1</code>, <code>BCL1IE = 1</code></td></tr>
+  <tr><td>SDA1</td><td>RB4</td><td><code>SSP1DATPPS = 0x0C</code>, <code>RB4PPS = 0x1C</code></td></tr>
+  <tr><td>SCL1</td><td>RB6</td><td><code>SSP1CLKPPS = 0x0E</code>, <code>RB6PPS = 0x1B</code></td></tr>
+</table>
+<div class="box note"><b>หมายเหตุ</b><p>SDA และ SCL เป็นขาสองทาง: PPS ฝั่ง input และ output ต้องชี้ขาเดียวกัน (DS40002519 §18.4) MCC ตั้งให้ครบแล้ว</p></div>
+
+<h2 id="api"><span class="n">10.3</span>Driver แบบ non-blocking</h2>
+<p>Driver I2C ของ MCC Melody ทำงานด้วย interrupt ฟังก์ชันส่งข้อมูลเพียง <b>เริ่ม</b> transaction แล้วคืนค่าทันที ISR ของ MSSP ทำงานที่เหลือ</p>
+<table>
+  <tr><th>ฟังก์ชัน</th><th>หน้าที่</th></tr>
+  <tr><td><code>I2C1_Write(addr, data, len)</code></td><td>เริ่มเขียน</td></tr>
+  <tr><td><code>I2C1_Read(addr, data, len)</code></td><td>เริ่มอ่าน</td></tr>
+  <tr><td><code>I2C1_WriteRead(addr, wdata, wlen, rdata, rlen)</code></td><td>เขียน register address แล้วอ่านต่อ (repeated start)</td></tr>
+  <tr><td><code>I2C1_IsBusy()</code></td><td>true ระหว่าง transaction</td></tr>
+  <tr><td><code>I2C1_ErrorGet()</code></td><td><code>I2C_ERROR_NONE</code>, <code>ADDR_NACK</code>, <code>DATA_NACK</code>, <code>BUS_COLLISION</code></td></tr>
+</table>
+<div class="box std"><b>มาตรฐานทีม</b><p>เริ่มส่งและรอ <code>I2C1_IsBusy()</code> ใน while(1) เท่านั้น (ห้ามรอใน ISR) · buffer ต้องเป็น <code>static</code> เพราะ driver เก็บแค่ pointer · เช็ค <code>I2C1_ErrorGet()</code> ทุกครั้ง · ใส่ address 7 บิตแบบไม่ shift (driver shift ให้เอง)</p></div>
+<pre data-file="drivers/i2c_util.c — ส่งแล้วรอพร้อม timeout (เรียกจาก main เท่านั้น)" data-lang="c"><code><span class="c-p">#define I2C_TIMEOUT_LOOPS   20000u</span>
+
+<span class="c-k">bool</span> I2c_WaitDone(<span class="c-k">void</span>)                     <span class="c-c">// true = ส่งเสร็จและไม่มี error</span>
+{
+    <span class="c-k">uint16_t</span> guard = I2C_TIMEOUT_LOOPS;
+
+    <span class="c-k">while</span> (I2C1_IsBusy())
+    {
+        <span class="c-k">if</span> (--guard == <span class="c-n">0u</span>)
+        {
+            <span class="c-k">return</span> <span class="c-k">false</span>;                       <span class="c-c">// บัสค้าง</span>
+        }
+    }
+    <span class="c-k">return</span> (I2C1_ErrorGet() == I2C_ERROR_NONE);
+}
+
+<span class="c-k">bool</span> I2c_WriteBlocking(<span class="c-k">uint8_t</span> addr, <span class="c-k">uint8_t</span> *data, <span class="c-k">uint8_t</span> len)   <span class="c-c">// data ต้องเป็น static</span>
+{
+    <span class="c-k">if</span> (!I2c_WaitDone())
+    {
+        <span class="c-k">return</span> <span class="c-k">false</span>;
+    }
+    <span class="c-k">if</span> (!I2C1_Write(addr, data, len))
+    {
+        <span class="c-k">return</span> <span class="c-k">false</span>;
+    }
+    <span class="c-k">return</span> I2c_WaitDone();
+}</code></pre>
+
+<h2 id="example"><span class="n">10.4</span>ตัวอย่าง: อ่านอุณหภูมิจาก MCP9808</h2>
+<p>MCP9808 บน Explorer อยู่ที่ address 0x1C ค่าอุณหภูมิอยู่ใน register 0x05 ขนาด 2 ไบต์ ความละเอียด 0.0625 °C</p>
+<pre data-file="app/temp.c — อ่าน MCP9808 (ค่าจากความรู้ทั่วไปของชิป ยังไม่ได้ยืนยันกับ datasheet MCP9808)" data-lang="c"><code><span class="c-p">#define I2C_ADDR_MCP9808     0x1Cu</span>
+<span class="c-p">#define MCP9808_REG_TA       0x05u</span>
+
+<span class="c-k">bool</span> Temp_ReadCentiC(<span class="c-k">int16_t</span> *out_centi_c)          <span class="c-c">// ผลลัพธ์หน่วย 0.01 °C</span>
+{
+    <span class="c-k">static</span> <span class="c-k">uint8_t</span> reg = MCP9808_REG_TA;            <span class="c-c">// static: driver อ่านระหว่างส่ง</span>
+    <span class="c-k">static</span> <span class="c-k">uint8_t</span> rx[<span class="c-n">2</span>];
+    <span class="c-k">uint16_t</span> raw;
+
+    <span class="c-k">if</span> (!I2C1_WriteRead(I2C_ADDR_MCP9808, &amp;reg, <span class="c-n">1</span>, rx, <span class="c-n">2</span>))
+    {
+        <span class="c-k">return</span> <span class="c-k">false</span>;
+    }
+    <span class="c-k">if</span> (!I2c_WaitDone())
+    {
+        <span class="c-k">return</span> <span class="c-k">false</span>;
+    }
+    raw = ((<span class="c-k">uint16_t</span>)(rx[<span class="c-n">0</span>] &amp; <span class="c-n">0x1Fu</span>) &lt;&lt; <span class="c-n">8</span>) | rx[<span class="c-n">1</span>];   <span class="c-c">// 13 บิต รวมบิตเครื่องหมาย</span>
+    <span class="c-k">if</span> (raw &amp; <span class="c-n">0x1000u</span>)
+    {
+        raw |= <span class="c-n">0xE000u</span>;                               <span class="c-c">// ขยายเครื่องหมาย</span>
+    }
+    *out_centi_c = (<span class="c-k">int16_t</span>)(((<span class="c-k">int32_t</span>)(<span class="c-k">int16_t</span>)raw * <span class="c-n">100</span>) / <span class="c-n">16</span>);
+    <span class="c-k">return</span> <span class="c-k">true</span>;
+}</code></pre>
+
+<h2 id="explorer"><span class="n">10.5</span>อุปกรณ์ I2C บน Explorer</h2>
+<table>
+  <tr><th>อุปกรณ์</th><th>Address (7 บิต)</th><th>ใช้ในบท</th></tr>
+  <tr><td>Temperature sensor MCP9808</td><td class="m">0x1C</td><td>10</td></tr>
+  <tr><td>I/O Expander 2 MCP23008 (joystick + ปุ่ม)</td><td class="m">0x24</td><td>11</td></tr>
+  <tr><td>I/O Expander 1 MCP23008 (แถว LED)</td><td class="m">0x25</td><td>—</td></tr>
+  <tr><td>OLED SSD1306 128×64</td><td class="m">0x3D (0x3C ถ้าต่อ A0 ลง GND)</td><td>11</td></tr>
+  <tr><td>Proximity/ambient light VCNL4200</td><td class="m">0x51</td><td>—</td></tr>
+  <tr><td>EEPROM AT24CM02 2 Mb</td><td class="m">0x54–0x57</td><td>—</td></tr>
+  <tr><td>Secure element ATECC608B</td><td class="m">0x58</td><td>—</td></tr>
+</table>
+<div class="box std"><b>มาตรฐานทีม</b><p>ประกาศ address ทุกตัวเป็น <code>#define I2C_ADDR_xxx</code> ใน <code>board.h</code> ไฟล์เดียว</p></div>
+
+<h2 id="speed"><span class="n">10.6</span>100 kHz หรือ 400 kHz</h2>
+<p>หนึ่งไบต์บน I2C ใช้ 9 clock (8 บิต + ACK) ที่ 100 kHz จึงใช้ 90 µs ต่อไบต์ ที่ 400 kHz ใช้ 22.5 µs งานที่ส่งข้อมูลมาก เช่นวาดจอ OLED ทั้งจอ ควรใช้ 400 kHz อุปกรณ์บน Explorer รองรับทั้งสองความเร็ว ส่วน SSD1306 ต้องการ clock cycle ≥ 2.5 µs (≤ 400 kHz)</p>
+<div class="box warn"><b>ระวัง</b><p>ISR ของ MSSP อยู่ท้าย chain ของ interrupt ถ้า ISR อื่นใช้เวลานาน (เช่น printf ใน callback ของ ADC ใน Project 05) การรับส่ง I2C จะช้ามากหรือค้าง ต้องแก้ ISR อื่นให้สั้นก่อนใช้ I2C</p></div>
+
+<h2 id="exercise"><span class="n">10.7</span>แบบฝึกหัด</h2>
+<ol>
+<li>คำนวณ SSP1ADD สำหรับ 250 kHz และหาความเร็วจริงที่ได้</li>
+<li>ข้อมูล 1,024 ไบต์ใช้เวลาส่งเท่าไรที่ 100 kHz และ 400 kHz (ไม่รวม overhead)</li>
+<li>เขียนโปรแกรมสแกนบัส I2C จาก 0x08 ถึง 0x77 แล้วพิมพ์ address ที่ตอบ ACK ทาง UART</li>
+</ol>
+
+<div class="pager"><a href="ch09-pwm.html"><small>← ก่อนหน้า</small>บทที่ 9 PWM 10 บิต</a><a class="nx" href="ch11-oled.html"><small>ถัดไป →</small>บทที่ 11 จอ OLED SSD1306 และ Joystick</a></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>

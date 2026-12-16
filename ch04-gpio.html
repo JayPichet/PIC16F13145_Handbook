@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GPIO และ Peripheral Pin Select — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="ch03-clock.html">← ก่อนหน้า</a><a class="nav" href="ch05-interrupt.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก PIC16F13145</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. Clock และ Configuration Bits</a></li><li><a href="ch04-gpio.html" class="cur">4. GPIO และ Peripheral Pin Select</a><div class="sec"><a href="#regs">Register ของพอร์ต</a><a href="#latport">เขียน LAT อ่าน PORT</a><a href="#led">LED active low และปุ่ม</a><a href="#multi">เปลี่ยนหลายขาพร้อมกัน</a><a href="#pps">Peripheral Pin Select (PPS)</a><a href="#ioc">Interrupt-on-Change</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html">7. EUSART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 10 บิต (ADCC)</a></li><li><a href="ch09-pwm.html">9. PWM 10 บิต</a></li><li><a href="ch10-i2c.html">10. I2C (MSSP1) และบอร์ด Explorer</a></li><li><a href="ch11-oled.html">11. จอ OLED SSD1306 และ Joystick</a></li><li><a href="ch12-clb.html">12. Configurable Logic Block (CLB)</a></li><li><a href="ch13-standards.html">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">4</span><div class="chap-no">บทที่ 4</div><h1>GPIO และ Peripheral Pin Select</h1><p class="lead">TRIS/LAT/PORT/ANSEL/WPU, LED active low, เขียนหลายขาพร้อมกัน, PPS</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul><li>ใช้ register TRIS, LAT, PORT, ANSEL และ WPU ได้ถูกต้อง</li><li>ขับ LED แบบ active low และอ่านปุ่มพร้อม debounce</li><li>เปลี่ยนหลายขาพร้อมกันโดยไม่มีสถานะกลาง</li><li>ย้ายขาของ peripheral ด้วย PPS และล็อก PPS หลังตั้งค่า</li></ul></div>
+<h2 id="regs"><span class="n">4.1</span>Register ของพอร์ต</h2>
+<p>PIC16F13145 แบบ 20 ขามีพอร์ต A (RA0–RA5), B (RB4–RB7) และ C (RC0–RC7) แต่ละพอร์ตมี register ชุดเดียวกัน</p>
+<table>
+  <tr><th>Register</th><th>หน้าที่</th><th>ค่า 1 หมายถึง</th></tr>
+  <tr><td>TRISx</td><td>ทิศทางขา</td><td>input</td></tr>
+  <tr><td>LATx</td><td>ค่าที่เขียนออก</td><td>ขาเป็น High (เมื่อเป็น output)</td></tr>
+  <tr><td>PORTx</td><td>ระดับจริงที่ขา</td><td>อ่านได้ High</td></tr>
+  <tr><td>ANSELx</td><td>เลือก analog/digital</td><td>analog (ค่าเริ่มต้นหลัง reset)</td></tr>
+  <tr><td>WPUx</td><td>weak pull-up</td><td>เปิด pull-up</td></tr>
+  <tr><td>ODCONx</td><td>open-drain</td><td>open-drain</td></tr>
+  <tr><td>SLRCONx</td><td>slew rate</td><td>จำกัด slew rate</td></tr>
+  <tr><td>INLVLx</td><td>ระดับ input</td><td>Schmitt trigger (ไม่ใช่ TTL)</td></tr>
+</table>
+<div class="box warn"><b>ระวัง</b><p>หลัง reset ขาที่มี analog จะเป็น analog (ANSEL = 1) ถ้าลืมเคลียร์ ANSEL แล้วใช้ขาเป็น input ดิจิทัล จะอ่าน PORT ได้ 0 ตลอด</p></div>
+
+<h2 id="latport"><span class="n">4.2</span>เขียน LAT อ่าน PORT</h2>
+<p>ให้เขียนออกขาผ่าน <code>LATx</code> และอ่านเข้าผ่าน <code>PORTx</code> เสมอ เพราะการเขียน PORT เป็นแบบ read-modify-write: CPU อ่านระดับจริงที่ขาทั้งพอร์ต แก้บิตเดียว แล้วเขียนกลับทั้งพอร์ต ถ้าขาอื่นมีโหลดที่ทำให้ระดับยังไม่ขึ้นตามค่าที่สั่ง ค่าของขานั้นจะถูกเขียนทับผิด</p>
+<p>MCC สร้าง macro จากชื่อที่ตั้งใน Pin Grid ไว้ใน <code>pins.h</code> เช่น ตั้งชื่อ RC2 = <code>LED</code> จะได้ <code>LED_SetHigh()</code>, <code>LED_SetLow()</code>, <code>LED_Toggle()</code>, <code>LED_GetValue()</code> และตั้งชื่อ RC3 = <code>SW0</code> จะได้ <code>SW0_GetValue()</code></p>
+<div class="box std"><b>มาตรฐานทีม</b><p>ใช้ macro จาก <code>pins.h</code> แทนการเขียน <code>LATCbits.LATC2</code> ตรง ๆ ลำดับ init ขาต้องเป็น LAT → TRIS → ANSEL → WPU เพื่อไม่ให้ขากระตุกตอนบูต ซึ่ง <code>PIN_MANAGER_Initialize()</code> ของ MCC ทำให้แล้ว</p></div>
+
+<h2 id="led"><span class="n">4.3</span>LED active low และปุ่ม</h2>
+<p>LED0 บน Curiosity Nano ต่อแบบ active low คือ <b>เขียน 0 แล้ว LED ติด</b> ถ้าคิดผิดด้านจะได้ผลกลับ เช่น PWM duty สูงขึ้นแต่ LED หรี่ลง (บทที่ 9) ส่วน SW0 ที่ RC3 กดแล้วได้ 0 และต้องเปิด WPUC3 เพราะบนบอร์ดไม่มีตัวต้านทาน pull-up</p>
+<pre data-file="app/button.c — อ่านปุ่มพร้อม debounce (เรียกจาก main ทุก 10 ms)" data-lang="c"><code><span class="c-p">#define DEBOUNCE_COUNT   3u      // 3 x 10 ms = 30 ms</span>
+
+<span class="c-k">bool</span> Button_Sw0Pressed(<span class="c-k">void</span>)        <span class="c-c">// คืน true ครั้งเดียวต่อการกด 1 ครั้ง</span>
+{
+    <span class="c-k">static</span> <span class="c-k">uint8_t</span> stable_cnt = <span class="c-n">0</span>;
+    <span class="c-k">static</span> <span class="c-k">bool</span>    pressed    = <span class="c-k">false</span>;
+    <span class="c-k">bool</span>           now        = (SW0_GetValue() == <span class="c-n">0u</span>);   <span class="c-c">// active low</span>
+
+    <span class="c-k">if</span> (now != pressed)
+    {
+        <span class="c-k">if</span> (++stable_cnt &gt;= DEBOUNCE_COUNT)
+        {
+            stable_cnt = <span class="c-n">0</span>;
+            pressed    = now;
+            <span class="c-k">return</span> pressed;          <span class="c-c">// แจ้งเฉพาะตอนเปลี่ยนเป็นกด</span>
+        }
+    }
+    <span class="c-k">else</span>
+    {
+        stable_cnt = <span class="c-n">0</span>;
+    }
+    <span class="c-k">return</span> <span class="c-k">false</span>;
+}</code></pre>
+
+<h2 id="multi"><span class="n">4.4</span>เปลี่ยนหลายขาพร้อมกัน</h2>
+<p>ถ้าเปลี่ยน RC0, RC1, RC2 ทีละขาด้วย macro 3 คำสั่ง ขาจะผ่านสถานะกลางชั่วขณะ (ราว 0.1–0.3 µs) เช่นจาก LHH ไป HLL อาจเห็น HHH ก่อน ไม่มีผลกับ LED แต่มีผลกับ decoder หรือวงจรที่อ่านทั้ง 3 ขาพร้อมกัน วิธีแก้คือเขียน <code>LATC</code> ครั้งเดียวด้วย mask</p>
+<pre data-file="Project 06 — sequence 8 ขั้นตอนบน RC0–RC2 แบบเขียน LATC ครั้งเดียว" data-lang="c"><code><span class="c-p">#define SEQ_MASK     0x07u           // RC0..RC2</span>
+<span class="c-p">#define STEP_COUNT   8u</span>
+
+<span class="c-c">// step 0..7 -&gt; RC0 = bit2, RC1 = bit1, RC2 = bit0 ของ step</span>
+<span class="c-k">static</span> <span class="c-k">const</span> <span class="c-k">uint8_t</span> k_seq_latc[STEP_COUNT] =
+{
+    <span class="c-n">0x00</span>, <span class="c-n">0x04</span>, <span class="c-n">0x02</span>, <span class="c-n">0x06</span>, <span class="c-n">0x01</span>, <span class="c-n">0x05</span>, <span class="c-n">0x03</span>, <span class="c-n">0x07</span>
+};
+
+<span class="c-k">static</span> <span class="c-k">void</span> sequence_apply(<span class="c-k">uint8_t</span> step)
+{
+    LATC = (<span class="c-k">uint8_t</span>)((LATC &amp; (<span class="c-k">uint8_t</span>)~SEQ_MASK) | k_seq_latc[step]);
+}</code></pre>
+<div class="box std"><b>มาตรฐานทีม</b><p>ข้อยกเว้นการใช้ macro จาก MCC: เมื่อต้องเปลี่ยนหลายขาพร้อมกัน ให้เขียน LATx ครั้งเดียวด้วย mask ที่ <code>#define</code> ไว้ และระบุในคอมเมนต์ว่าขาใดบ้าง</p></div>
+
+<h2 id="pps"><span class="n">4.5</span>Peripheral Pin Select (PPS)</h2>
+<p>PPS ทำให้เลือกขาของ peripheral ดิจิทัลได้อิสระ บนชิป 20 ขาเลือกได้ทุกขา มี register 2 แบบ</p>
+<ul>
+<li><b>Input</b>: <code>xxxPPS</code> ของ peripheral แต่ละตัว ค่า = (พอร์ต &lt;&lt; 3) | บิต โดยพอร์ต A = 0, B = 1, C = 2 เช่น RC5 = 0b010101 = 0x15</li>
+<li><b>Output</b>: <code>RxyPPS</code> ของแต่ละขา ใส่รหัสของสัญญาณที่จะส่งออก</li>
+</ul>
+<table>
+  <caption>ตาราง 4-1 รหัส output ที่ใช้บ่อย (DS40002519 Table 18-2)</caption>
+  <tr><th>RxyPPS</th><th>สัญญาณ</th><th>RxyPPS</th><th>สัญญาณ</th></tr>
+  <tr><td class="m">0x00</td><td>LATxy (GPIO ปกติ)</td><td class="m">0x1F</td><td>TMR0</td></tr>
+  <tr><td class="m">0x01–0x04</td><td>CLC1OUT–CLC4OUT</td><td class="m">0x22 / 0x23</td><td>ADGRDA / ADGRDB</td></tr>
+  <tr><td class="m">0x09 / 0x0A</td><td>CCP1 / CCP2</td><td class="m">0x24–0x2B</td><td>CLBPPSOUT0–7</td></tr>
+  <tr><td class="m">0x13</td><td>TX1/CK1</td><td class="m">0x2C</td><td>PWM1</td></tr>
+  <tr><td class="m">0x15</td><td>DT1</td><td class="m">0x2D</td><td>PWM2</td></tr>
+  <tr><td class="m">0x19 / 0x1A</td><td>C1OUT / C2OUT</td><td></td><td></td></tr>
+  <tr><td class="m">0x1B</td><td>SCL1/SCK1</td><td></td><td></td></tr>
+  <tr><td class="m">0x1C</td><td>SDA1/SDO1</td><td></td><td></td></tr>
+</table>
+<p>ตัวอย่างค่าที่ MCC ตั้งใน project ของทีม</p>
+<pre data-file="pins.c — PPS ที่ MCC ตั้ง (UART ไป virtual COM และ I2C ไป Explorer)" data-lang="c"><code>RX1PPS     = <span class="c-n">0x15</span>;   <span class="c-c">// RX1  &lt;- RC5</span>
+RC4PPS     = <span class="c-n">0x13</span>;   <span class="c-c">// RC4  &lt;- TX1</span>
+SSP1DATPPS = <span class="c-n">0x0C</span>;   <span class="c-c">// SDA1 &lt;- RB4  (ขาสองทาง: input และ output ต้องเป็นขาเดียวกัน)</span>
+RB4PPS     = <span class="c-n">0x1C</span>;   <span class="c-c">// RB4  &lt;- SDA1</span>
+SSP1CLKPPS = <span class="c-n">0x0E</span>;   <span class="c-c">// SCL1 &lt;- RB6</span>
+RB6PPS     = <span class="c-n">0x1B</span>;   <span class="c-c">// RB6  &lt;- SCL1</span></code></pre>
+
+<h3>ล็อก PPS</h3>
+<p>ค่า config <code>PPS1WAY = ON</code> หมายความว่าหลังล็อก PPS แล้วจะปลดล็อกได้เพียงครั้งเดียวจนกว่าจะ reset MCC ตั้ง PPS ใน <code>PIN_MANAGER_Initialize()</code> แต่ <b>ไม่ล็อก</b> ทีมจึงล็อกเองหลัง <code>SYSTEM_Initialize()</code></p>
+<pre data-file="drivers/pps.c — ล็อก PPS (DS40002519 §18.5)" data-lang="c"><code><span class="c-k">void</span> Pps_Lock(<span class="c-k">void</span>)
+{
+    <span class="c-k">bool</span> gie = INTCONbits.GIE;
+
+    INTCONbits.GIE = <span class="c-n">0</span>;          <span class="c-c">// sequence ต้องไม่ถูก interrupt แทรก</span>
+    PPSLOCK = <span class="c-n">0x55</span>;
+    PPSLOCK = <span class="c-n">0xAA</span>;
+    PPSLOCKbits.PPSLOCKED = <span class="c-n">1</span>;
+    INTCONbits.GIE = gie;
+}</code></pre>
+<div class="box note"><b>หมายเหตุ</b><p>ตัวอย่างใน datasheet §18.5 เขียนเป็น <code>INTCON0bits.GIE</code> แต่ register ของชิปนี้ชื่อ <code>INTCON</code> (§12.10.1) ให้ใช้ <code>INTCONbits.GIE</code></p></div>
+
+<h2 id="ioc"><span class="n">4.6</span>Interrupt-on-Change</h2>
+<p>ทุกขามี Interrupt-on-Change (IOC) ตั้งได้ทั้งขอบขาขึ้น (IOCxP) และขาลง (IOCxN) ใช้ปลุกชิปจาก sleep เมื่อกดปุ่ม ใน ISR ต้องเคลียร์ flag ของขา (IOCxF) ก่อนออก MCC สร้าง callback ให้ต่อขา</p>
+
+<h2 id="exercise"><span class="n">4.7</span>แบบฝึกหัด</h2>
+<ol>
+<li>คำนวณค่า xxxPPS สำหรับขา RA2, RB7 และ RC0</li>
+<li>เขียนฟังก์ชันที่ให้ LED0 ติดเมื่อกด SW0 และดับเมื่อปล่อย โดยใช้ macro จาก pins.h</li>
+<li>แก้ <code>sequence_apply()</code> ให้ลำดับเป็น Gray code (000, 001, 011, 010, 110, 111, 101, 100)</li>
+</ol>
+
+<div class="pager"><a href="ch03-clock.html"><small>← ก่อนหน้า</small>บทที่ 3 Clock และ Configuration Bits</a><a class="nx" href="ch05-interrupt.html"><small>ถัดไป →</small>บทที่ 5 Interrupt</a></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>

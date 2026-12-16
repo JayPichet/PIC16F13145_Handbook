@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADC 10 บิต (ADCC) — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="ch07-uart.html">← ก่อนหน้า</a><a class="nav" href="ch09-pwm.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก PIC16F13145</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. Clock และ Configuration Bits</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html">7. EUSART และ printf</a></li><li><a href="ch08-adc.html" class="cur">8. ADC 10 บิต (ADCC)</a><div class="sec"><a href="#adcc">ADCC 10 บิต</a><a href="#tad">Clock ของ ADC และ TAD</a><a href="#mcc">ค่าใน MCC (Project 03)</a><a href="#trigger">ทริก ADC ด้วย Timer2</a><a href="#average">ค่าเฉลี่ยแบบไม่หาร</a><a href="#internal">ช่องภายในที่น่าสนใจ</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch09-pwm.html">9. PWM 10 บิต</a></li><li><a href="ch10-i2c.html">10. I2C (MSSP1) และบอร์ด Explorer</a></li><li><a href="ch11-oled.html">11. จอ OLED SSD1306 และ Joystick</a></li><li><a href="ch12-clb.html">12. Configurable Logic Block (CLB)</a></li><li><a href="ch13-standards.html">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">8</span><div class="chap-no">บทที่ 8</div><h1>ADC 10 บิต (ADCC)</h1><p class="lead">ช่อง, TAD, ทริกด้วย Timer2, ค่าเฉลี่ยแบบ shift</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul><li>ตั้ง ADCC ให้อ่านขา analog ได้ถูกต้องใน MCC</li><li>คำนวณ TAD และเลือก clock ของ ADC ให้อยู่ในช่วงที่อนุญาต</li><li>ใช้ Timer2 ทริก ADC ด้วยฮาร์ดแวร์</li><li>หาค่าเฉลี่ยโดยไม่หารใน ISR</li></ul></div>
+<h2 id="adcc"><span class="n">8.1</span>ADCC 10 บิต</h2>
+<p>ADC ของ PIC16F13145 เรียกว่า ADCC (ADC with Computation) ความละเอียด 10 บิต สุ่มได้สูงสุด 100 ksps มีช่องภายนอกได้ 17 ช่องและช่องภายใน 5 ช่อง (เช่น FVR, DAC, temperature indicator) มีวงจรคำนวณในตัว เช่น เฉลี่ย, กรอง low-pass และเทียบ threshold โดยไม่ใช้ CPU และทำงานขณะ sleep ได้ด้วย clock ADCRC</p>
+<div class="formula"><span class="lbl">สูตร 8-1 ค่าที่อ่านได้</span>
+ADRES = V<sub>in</sub> ÷ V<sub>ref+</sub> × 1023 (ชิดขวา, 0–1023)<br>
+V<sub>ref+</sub> = VDD 3.3 V → 1 LSB ≈ 3.2 mV</div>
+
+<h2 id="tad"><span class="n">8.2</span>Clock ของ ADC และ TAD</h2>
+<p>การแปลงหนึ่งครั้งใช้ราว 11–12 TAD (TAD คือคาบ clock ของ ADC) datasheet กำหนดให้ TAD อยู่ระหว่าง 0.5–9 µs เมื่อใช้ clock จาก FOSC (พารามิเตอร์ AD20)</p>
+<div class="formula"><span class="lbl">สูตร 8-2 TAD เมื่อใช้ FOSC (ADCS = 0)</span>
+f<sub>ADC</sub> = FOSC ÷ (2 × (ADCLK + 1))<br>
+ADCLK = 15 → FOSC/32 = 1 MHz → <b>TAD = 1 µs</b> (อยู่ในช่วง 0.5–9 µs)<br>
+เวลาแปลง ≈ 12 µs (ไม่รวมเวลา acquisition)</div>
+
+<h2 id="mcc"><span class="n">8.3</span>ค่าใน MCC (Project 03)</h2>
+<table>
+  <tr><th>ช่องใน MCC (ADCC)</th><th>ค่า</th><th>ผลในโค้ด</th></tr>
+  <tr><td>Input Channel</td><td>ANA2 (RA2)</td><td><code>ADPCH = 2</code></td></tr>
+  <tr><td>Positive Reference</td><td>VDD</td><td><code>ADREF = 0</code></td></tr>
+  <tr><td>Operating Mode</td><td>Basic</td><td><code>ADCON2</code> ADMD = 0</td></tr>
+  <tr><td>Result Alignment</td><td>Right</td><td><code>ADFM = 1</code></td></tr>
+  <tr><td>Clock</td><td>FOSC/32</td><td><code>ADCLK = 15</code></td></tr>
+  <tr><td>Acquisition Count</td><td>0</td><td><code>ADACQ = 0</code></td></tr>
+  <tr><td>Auto-conversion Trigger</td><td>TMR2</td><td><code>ADACT = 4</code> (TMR2_postscaled)</td></tr>
+  <tr><td>Conversion Done Interrupt</td><td>Enable</td><td><code>ADIE = 1</code></td></tr>
+  <tr><td>Pin</td><td>RA2 analog input</td><td><code>ANSELA</code> bit 2 = 1, <code>TRISA</code> bit 2 = 1</td></tr>
+</table>
+<div class="box note"><b>หมายเหตุ</b><p><code>ADACQ = 0</code> ใช้ได้เพราะอ่านช่องเดียวตลอดและมีเวลาชาร์จตัวเก็บประจุ 1 ms ระหว่างรอบ ถ้าสลับหลายช่องต้องตั้งเวลา acquisition (ADACQ) ให้พอ</p></div>
+<div class="box note"><b>หมายเหตุ</b><p>ขา RA2 ต่อออก edge connector ของ Curiosity Nano ส่วนการต่อกับ potentiometer บน Explorer ต้องตรวจกับเอกสาร "Curiosity Nano Explorer Pinouts" ซึ่งทีมยังไม่ได้รับ</p></div>
+
+<h2 id="trigger"><span class="n">8.4</span>ทริก ADC ด้วย Timer2</h2>
+<p>ตั้ง ADC auto-trigger = TMR2 แล้วฮาร์ดแวร์จะเริ่มแปลงทุกครั้งที่ Timer2 ถึง T2PR ได้อัตราสุ่มคงที่โดยไม่ต้องใช้ CPU เมื่อแปลงเสร็จ ADC สร้าง interrupt แล้ว MCC เรียก callback ที่ลงทะเบียนไว้</p>
+<div class="box std"><b>มาตรฐานทีม</b><p>Timer2 ที่ใช้ทริก ADC ไม่ต้องเปิด interrupt และ callback ของ ADC เก็บค่าอย่างเดียว ห้าม printf (บทที่ 5)</p></div>
+
+<h2 id="average"><span class="n">8.5</span>ค่าเฉลี่ยแบบไม่หาร</h2>
+<p>Project 04 ต้นฉบับเลื่อนข้อมูลใน array 10 ช่องทุกครั้งแล้วหารด้วย 10 ใน ISR ซึ่งช้ามากบน CPU 8 บิต วิธีที่ดีกว่าคือสะสมผลรวม 8 หรือ 16 ค่า แล้ว shift แทนการหาร</p>
+<pre data-file="main.c — ค่าเฉลี่ย 8 ค่าใน callback ของ ADC (Project 04 ตามมาตรฐาน)" data-lang="c"><code><span class="c-p">#define ADC_AVG_SHIFT     3u                     // 2^3 = 8 ตัวอย่าง</span>
+<span class="c-p">#define ADC_AVG_SAMPLES   (1u &lt;&lt; ADC_AVG_SHIFT)</span>
+
+<span class="c-k">static</span> <span class="c-k">volatile</span> <span class="c-k">uint16_t</span> s_adc_avg   = <span class="c-n">0</span>;
+<span class="c-k">static</span> <span class="c-k">volatile</span> <span class="c-k">bool</span>     s_avg_ready = <span class="c-k">false</span>;
+
+<span class="c-k">static</span> <span class="c-k">void</span> adc_on_conversion_done(<span class="c-k">void</span>)          <span class="c-c">// ISR ทุก 4 ms</span>
+{
+    <span class="c-k">static</span> <span class="c-k">uint16_t</span> sum   = <span class="c-n">0</span>;                    <span class="c-c">// 8 x 1023 = 8184 ไม่ล้น 16 บิต</span>
+    <span class="c-k">static</span> <span class="c-k">uint8_t</span>  count = <span class="c-n">0</span>;
+
+    sum += (<span class="c-k">uint16_t</span>)ADC_ConversionResultGet();
+    <span class="c-k">if</span> (++count &gt;= ADC_AVG_SAMPLES)
+    {
+        s_adc_avg   = sum &gt;&gt; ADC_AVG_SHIFT;       <span class="c-c">// shift แทนการหาร</span>
+        s_avg_ready = <span class="c-k">true</span>;
+        sum   = <span class="c-n">0</span>;
+        count = <span class="c-n">0</span>;
+    }
+}</code></pre>
+<p>ฝั่ง main อ่าน <code>s_adc_avg</code> ขณะปิด interrupt (บทที่ 5) เมื่อ <code>s_avg_ready</code> เป็น true แล้วค่อยนำไปใช้</p>
+<div class="box tip"><b>เคล็ดลับ</b><p>ADCC มีโหมด Average และ Burst Average ในตัว (ADMD) ซึ่งสะสมผลรวมและ shift ให้ด้วยฮาร์ดแวร์ ลดงานของ CPU ได้อีก เหมาะเมื่อต้องการค่าเฉลี่ยแบบ block อย่างเดียว</p></div>
+
+<h2 id="internal"><span class="n">8.6</span>ช่องภายในที่น่าสนใจ</h2>
+<ul>
+<li><b>FVR1</b> (1.024/2.048/4.096 V) — ใช้เป็น reference หรืออ่านเพื่อคำนวณ VDD ย้อนกลับ</li>
+<li><b>Temperature indicator</b> — อ่านอุณหภูมิชิป ใช้ค่า calibration ใน DIA</li>
+<li><b>DAC</b> — ทดสอบ ADC ด้วยแรงดันที่รู้ค่า</li>
+</ul>
+
+<h2 id="exercise"><span class="n">8.7</span>แบบฝึกหัด</h2>
+<ol>
+<li>ถ้าเปลี่ยน FOSC เป็น 16 MHz ต้องตั้ง ADCLK เท่าไรให้ TAD = 1 µs</li>
+<li>คำนวณแรงดันเมื่ออ่านได้ 512 ที่ V<sub>ref+</sub> = 3.3 V และที่ FVR 2.048 V</li>
+<li>แก้โค้ดค่าเฉลี่ยให้ใช้ 16 ตัวอย่าง และตรวจว่าผลรวมไม่ล้น <code>uint16_t</code></li>
+</ol>
+
+<div class="pager"><a href="ch07-uart.html"><small>← ก่อนหน้า</small>บทที่ 7 EUSART และ printf</a><a class="nx" href="ch09-pwm.html"><small>ถัดไป →</small>บทที่ 9 PWM 10 บิต</a></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>

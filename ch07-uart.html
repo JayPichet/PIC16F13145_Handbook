@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EUSART และ printf — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="ch06-timer.html">← ก่อนหน้า</a><a class="nav" href="ch08-adc.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก PIC16F13145</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. Clock และ Configuration Bits</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html" class="cur">7. EUSART และ printf</a><div class="sec"><a href="#eusart">EUSART</a><a href="#baud">คำนวณ Baud rate</a><a href="#printf">printf และเวลาที่ใช้</a><a href="#pattern">รูปแบบที่ถูกต้อง: ISR ตั้ง flag, main พิมพ์</a><a href="#memory">printf กับหน่วยความจำ</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch08-adc.html">8. ADC 10 บิต (ADCC)</a></li><li><a href="ch09-pwm.html">9. PWM 10 บิต</a></li><li><a href="ch10-i2c.html">10. I2C (MSSP1) และบอร์ด Explorer</a></li><li><a href="ch11-oled.html">11. จอ OLED SSD1306 และ Joystick</a></li><li><a href="ch12-clb.html">12. Configurable Logic Block (CLB)</a></li><li><a href="ch13-standards.html">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">7</span><div class="chap-no">บทที่ 7</div><h1>EUSART และ printf</h1><p class="lead">Baud rate, PPS ไป virtual COM, printf, ห้ามพิมพ์ใน ISR</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul><li>คำนวณค่า SP1BRG สำหรับ baud rate ที่ต้องการ</li><li>ส่งข้อความไป virtual COM ของ Curiosity Nano ด้วย printf</li><li>ใช้ format ของ printf ให้ตรงชนิดตัวแปร</li><li>รู้ว่าทำไมห้ามเรียก printf ใน ISR</li></ul></div>
+<h2 id="eusart"><span class="n">7.1</span>EUSART</h2>
+<p>EUSART1 รองรับ asynchronous (RS-232/RS-485), synchronous และ LIN บน Curiosity Nano ขา RC4 (TX) และ RC5 (RX) ต่อกับ debugger ซึ่งแปลงเป็น USB virtual COM port ให้ จึงเปิด terminal บนคอมพิวเตอร์รับข้อความได้ทันทีโดยไม่ต้องต่อสายเพิ่ม</p>
+
+<h2 id="baud"><span class="n">7.2</span>คำนวณ Baud rate</h2>
+<div class="formula"><span class="lbl">สูตร 7-1 Baud rate เมื่อ BRG16 = 1 และ BRGH = 1</span>
+baud = FOSC ÷ (4 × (SP1BRG + 1))<br>
+SP1BRG = FOSC ÷ (4 × baud) − 1<br>
+9600 baud ที่ 32 MHz → SP1BRG = 832.3 → ใช้ <b>832 (0x0340)</b> → baud จริง 9,604 (คลาด +0.04%)<br>
+115200 baud → SP1BRG = 68.4 → ใช้ 68 → baud จริง 115,942 (คลาด +0.64%)</div>
+<table>
+  <tr><th>ช่องใน MCC (UART1)</th><th>ค่า</th><th>ผลในโค้ด</th></tr>
+  <tr><td>Baud Rate</td><td>9600</td><td><code>SP1BRGH = 0x03, SP1BRGL = 0x40</code></td></tr>
+  <tr><td>Data / Parity / Stop</td><td>8 บิต / ไม่มี / 1</td><td><code>TX1STA = 0x26, RC1STA = 0x90</code></td></tr>
+  <tr><td>Interrupt</td><td>ปิด (polled)</td><td><code>putch()</code> รอ TX1IF แบบ busy-wait</td></tr>
+  <tr><td>Redirect Printf to UART</td><td>Enable</td><td>สร้าง <code>putch()</code> ให้ printf</td></tr>
+  <tr><td>PPS</td><td>RX1 = RC5, TX1 = RC4</td><td><code>RX1PPS = 0x15, RC4PPS = 0x13</code></td></tr>
+</table>
+<div class="box warn"><b>ระวัง</b><p>RC5 ต้องเป็น input (TRISC5 = 1) เพราะต่อกับขา TX ของ debugger ถ้าตั้งเป็น output (พบใน Project 07–12 ที่ TRISC = 0x88) ขาสองฝั่งจะขับชนกัน</p></div>
+
+<h2 id="printf"><span class="n">7.3</span>printf และเวลาที่ใช้</h2>
+<p>ที่ 9600 baud, 8N1 หนึ่งตัวอักษรใช้ 10 บิต = 1.04 ms <code>putch()</code> แบบ polled รอจนส่งแต่ละตัวเสร็จ ข้อความ 20 ตัวอักษรจึงทำให้ CPU รออยู่ราว 21 ms</p>
+<table>
+  <tr><th>ชนิด</th><th>format ใน XC8</th></tr>
+  <tr><td><code>uint8_t</code>, <code>uint16_t</code></td><td><code>%u</code></td></tr>
+  <tr><td><code>int8_t</code>, <code>int16_t</code></td><td><code>%d</code></td></tr>
+  <tr><td><code>uint32_t</code></td><td><code>%lu</code></td></tr>
+  <tr><td><code>int32_t</code></td><td><code>%ld</code></td></tr>
+  <tr><td>เลขฐานสิบหก 16 บิต</td><td><code>%04X</code></td></tr>
+</table>
+<div class="box warn"><b>ระวัง</b><p><code>int</code> ใน XC8 มีขนาด 16 บิต การพิมพ์ <code>uint32_t</code> ด้วย <code>%d</code> (พบใน Project 02) จะได้ค่าผิด ให้ใช้ format ตรงชนิดเสมอ และขึ้นบรรทัดด้วย <code>\r\n</code> (ไม่ใช่ <code>\n\r</code>)</p></div>
+
+<h2 id="pattern"><span class="n">7.4</span>รูปแบบที่ถูกต้อง: ISR ตั้ง flag, main พิมพ์</h2>
+<div class="ex"><h3>กรณีศึกษา: printf ใน callback ของ Timer0 (Project 02)</h3>
+<p>โค้ดเดิมเรียก <code>UART_Print()</code> จาก callback ของ Timer0 ทุก 5 วินาที ข้อความราว 18 ตัวอักษรใช้ ~19 ms ระหว่างนั้น ISR ค้าง Timer0 overflow หายราว 18 ครั้ง รอบจริงจึงยาวเป็น ~5.02 s และลูปหลักทำงานไม่ได้</p></div>
+<pre data-file="main.c — Project 02 ตามมาตรฐานทีม" data-lang="c"><code><span class="c-p">#define PRINT_PERIOD_MS   5000u</span>
+<span class="c-p">#define PRINT_CNT_MAX      100u</span>
+
+<span class="c-k">static</span> <span class="c-k">volatile</span> <span class="c-k">bool</span> s_print_due = <span class="c-k">false</span>;
+
+<span class="c-k">static</span> <span class="c-k">void</span> tmr0_on_tick(<span class="c-k">void</span>)                 <span class="c-c">// ISR ทุก 1 ms</span>
+{
+    <span class="c-k">static</span> <span class="c-k">uint16_t</span> ms = <span class="c-n">0</span>;
+
+    <span class="c-k">if</span> (++ms &gt;= PRINT_PERIOD_MS)
+    {
+        ms = <span class="c-n">0</span>;
+        s_print_due = <span class="c-k">true</span>;                    <span class="c-c">// แค่ตั้ง flag</span>
+    }
+}
+
+<span class="c-k">int</span> main(<span class="c-k">void</span>)
+{
+    <span class="c-k">uint8_t</span> cnt = <span class="c-n">0</span>;
+
+    SYSTEM_Initialize();
+    TMR0_OverflowCallbackRegister(tmr0_on_tick);
+    INTERRUPT_PeripheralInterruptEnable();
+    INTERRUPT_GlobalInterruptEnable();
+
+    <span class="c-k">while</span> (<span class="c-n">1</span>)
+    {
+        <span class="c-k">if</span> (s_print_due)
+        {
+            s_print_due = <span class="c-k">false</span>;
+            <span class="c-k">if</span> (++cnt &gt; PRINT_CNT_MAX)
+            {
+                cnt = <span class="c-n">0</span>;
+            }
+            printf(<span class="c-s">"%u Hello World!\r\n"</span>, cnt);   <span class="c-c">// รอ ~19 ms ใน main ไม่กระทบ ISR</span>
+        }
+    }
+}</code></pre>
+<p>เปิด terminal (เช่น MPLAB Data Visualizer) ที่ virtual COM ของ Curiosity Nano ด้วย 9600 8N1</p>
+
+<h2 id="memory"><span class="n">7.5</span>printf กับหน่วยความจำ</h2>
+<p>printf ใช้ Flash มาก XC8 สร้างเฉพาะส่วนที่ใช้ตาม format ที่พบในโค้ด เพิ่ม format ใหม่ (เช่น <code>%lu</code>) จะทำให้โค้ดใหญ่ขึ้นทันที Project 02 ใช้ Program 1,064 words (13.0%) ตรวจขนาดทุกครั้งที่เพิ่ม format</p>
+<div class="box tip"><b>เคล็ดลับ</b><p>ถ้าต้องส่งข้อมูลบ่อยและเร็ว ให้ใช้ baud สูงขึ้น (115200) หรือเปิด TX interrupt พร้อม ring buffer เพื่อไม่ให้ main รอ</p></div>
+
+<h2 id="exercise"><span class="n">7.6</span>แบบฝึกหัด</h2>
+<ol>
+<li>คำนวณ SP1BRG และค่าคลาดสำหรับ 19200 และ 57600 baud ที่ 32 MHz</li>
+<li>ข้อความ <code>"ADC : 1023\r\n"</code> ใช้เวลาส่งเท่าไรที่ 9600 และ 115200 baud</li>
+<li>เขียนฟังก์ชันรับตัวอักษรจาก terminal แล้วสั่ง LED0 ติด/ดับด้วยตัวอักษร '1' และ '0'</li>
+</ol>
+
+<div class="pager"><a href="ch06-timer.html"><small>← ก่อนหน้า</small>บทที่ 6 Timer0 และ Timer2</a><a class="nx" href="ch08-adc.html"><small>ถัดไป →</small>บทที่ 8 ADC 10 บิต (ADCC)</a></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>

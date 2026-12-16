@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เครื่องมือ บอร์ด และ Project แรก — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="ch01-overview.html">← ก่อนหน้า</a><a class="nav" href="ch03-clock.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก PIC16F13145</a></li><li><a href="ch02-tools.html" class="cur">2. เครื่องมือ บอร์ด และ Project แรก</a><div class="sec"><a href="#extensions">VS Code และ MPLAB Extensions</a><a href="#versions">เวอร์ชันที่ทีมใช้</a><a href="#layout">โครงสร้าง project</a><a href="#board">บอร์ด Curiosity Nano</a><a href="#first">Project แรก: ไฟกะพริบด้วย Timer0</a><a href="#debug">Debug บนบอร์ด</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch03-clock.html">3. Clock และ Configuration Bits</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html">7. EUSART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 10 บิต (ADCC)</a></li><li><a href="ch09-pwm.html">9. PWM 10 บิต</a></li><li><a href="ch10-i2c.html">10. I2C (MSSP1) และบอร์ด Explorer</a></li><li><a href="ch11-oled.html">11. จอ OLED SSD1306 และ Joystick</a></li><li><a href="ch12-clb.html">12. Configurable Logic Block (CLB)</a></li><li><a href="ch13-standards.html">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">2</span><div class="chap-no">บทที่ 2</div><h1>เครื่องมือ บอร์ด และ Project แรก</h1><p class="lead">VS Code + MPLAB, XC8, MCC Melody, Curiosity Nano, ไฟกะพริบ</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul><li>ติดตั้งและรู้หน้าที่ของ extension ทั้ง 6 ตัวใน VS Code</li><li>สร้าง project ใหม่ ตั้งค่าใน MCC แล้ว build และโปรแกรมลงบอร์ดได้</li><li>รู้ว่าไฟล์ใดใน project ต้อง commit และไฟล์ใดห้ามแก้</li><li>เขียนโปรแกรมไฟกะพริบด้วย Timer0 ตามมาตรฐานทีม</li></ul></div>
+<h2 id="extensions"><span class="n">2.1</span>VS Code และ MPLAB Extensions</h2>
+<p>ทีมเขียนโค้ดใน Visual Studio Code ด้วย extension ของ Microchip และ build ด้วย CMake + XC8 แทน MPLAB X IDE เดิม</p>
+<table>
+  <tr><th>Extension</th><th>ผู้พัฒนา</th><th>ใช้ทำอะไร</th></tr>
+  <tr><td>MPLAB</td><td>Microchip</td><td>สร้าง/import project, project properties, โปรแกรมชิป</td></tr>
+  <tr><td>Platform for MPLAB</td><td>Microchip</td><td>จัดการ toolchain, DFP และเครื่องมือที่ต่ออยู่</td></tr>
+  <tr><td>CMake Runner for MPLAB</td><td>Microchip</td><td>generate และ build (Ctrl+Shift+B หรือ <b>MPLAB CMake: Full Build</b>) — build หลักของทีม</td></tr>
+  <tr><td>Debug Adapter for MPLAB</td><td>Microchip</td><td>debug ผ่าน <code>launch.json</code> (F5) กับ debugger บนบอร์ด</td></tr>
+  <tr><td>Code Configurator (MCC)</td><td>Microchip</td><td>ตั้งค่า peripheral และ CLB แบบ GUI แล้วสร้างโค้ด (<b>MPLAB MCC: Launch</b>)</td></tr>
+  <tr><td>VSLABX</td><td>callwyat (ไม่ใช่ Microchip)</td><td>build project .X เก่าด้วย make ของ MPLAB X</td></tr>
+</table>
+<div class="box std"><b>มาตรฐานทีม</b><p>Project หนึ่งใช้ระบบ build เดียว: CMake (MPLAB Extensions) <b>หรือ</b> make ของ MPLAB X (VSLABX) ห้ามใช้ทั้งสองแบบใน project เดียวกัน เพราะค่า compiler จะแยกกันและผล build ไม่ตรงกัน หลัง import project MPLAB X เข้า VS Code แล้วให้แก้ใน VS Code เท่านั้น</p></div>
+
+<h2 id="versions"><span class="n">2.2</span>เวอร์ชันที่ทีมใช้</h2>
+<table>
+  <tr><th>เครื่องมือ</th><th>เวอร์ชัน</th></tr>
+  <tr><td>XC8</td><td>v4.00 (โหมด C99, <code>-std=c99</code>)</td></tr>
+  <tr><td>PIC16F1xxxx_DFP</td><td>1.32.471</td></tr>
+  <tr><td>MCC / MCC Core</td><td>5.7.1 / 5.9.1</td></tr>
+  <tr><td>Melody device library</td><td>2.10.1</td></tr>
+  <tr><td>CMake</td><td>4.4.3</td></tr>
+  <tr><td>Debugger</td><td>PKOB nano (บน Curiosity Nano)</td></tr>
+</table>
+<p>เวอร์ชันถูกล็อกไว้ในไฟล์ <code>.vscode/&lt;project&gt;.mplab.json</code> ทุกคนในทีมต้องใช้ชุดเดียวกัน และบันทึกไว้ใน <code>README.md</code> ของ project</p>
+
+<h2 id="layout"><span class="n">2.3</span>โครงสร้าง project</h2>
+<pre data-file="โครงสร้างโฟลเดอร์ project"><code>&amp;lt;project&amp;gt;/
+  .vscode/
+    &amp;lt;project&amp;gt;.mplab.json        // project file: commit
+    &amp;lt;project&amp;gt;.mplab-local.json  // serial ของ debugger แต่ละเครื่อง: ห้าม commit
+    settings.json               // มี path แบบ absolute: ห้าม commit
+    launch.json                 // debug config: commit
+  config.mcc/
+    main.c                      // จุดเริ่มต้นโปรแกรม
+    app/  drivers/  clb/        // โค้ดที่ทีมเขียนเอง
+    mcc/                        // config.mc3, mcc.vscode: commit
+    mcc_generated_files/        // MCC สร้าง: ห้ามแก้ด้วยมือ
+  cmake/                        // generate อัตโนมัติ: ห้ามแก้ (ค่าเพิ่มเติมใส่ user.cmake)
+  _build/                       // build tree: ลบได้
+  out/                          // ไฟล์ .elf/.hex
+  README.md</code></pre>
+<div class="box warn"><b>ระวัง</b><p>CMake ใช้ fileSet แบบ <code>**/*</code> จึงคอมไพล์ไฟล์ <code>.c</code> <b>ทุกไฟล์</b>ในโฟลเดอร์ project (ยกเว้น build, _build, out, cmake, .vscode) ห้ามวางไฟล์ .c สำรองหรือไฟล์ทดลองไว้ใน project เพราะจะถูก link เข้าไปด้วย</p></div>
+<pre data-file=".gitignore อย่างน้อย"><code>_build/
+out/
+.vscode/*.mplab-local.json
+.vscode/settings.json</code></pre>
+
+<h2 id="board"><span class="n">2.4</span>บอร์ด Curiosity Nano</h2>
+<p>PIC16F13145 Curiosity Nano (EV06M52A) มี debugger PKOB nano ในตัว ต่อ USB เส้นเดียวได้ทั้งไฟเลี้ยง การโปรแกรม debug และ virtual COM port แรงดันเป้าหมาย (VTG) ตั้งได้ 1.8–5.1 V จาก debugger บนบอร์ดมีอุปกรณ์ผู้ใช้ 2 ชิ้น</p>
+<table>
+  <tr><th>อุปกรณ์</th><th>ขา</th><th>หมายเหตุ</th></tr>
+  <tr><td>LED0 (สีเหลือง)</td><td>RC2</td><td><b>active low</b>: เขียน 0 = ติด</td></tr>
+  <tr><td>SW0</td><td>RC3</td><td>active low: ต้องเปิด weak pull-up (WPUC3)</td></tr>
+  <tr><td>UART ไป virtual COM</td><td>RC4 (TX) / RC5 (RX)</td><td>RC5 ต้องเป็น input</td></tr>
+</table>
+<p>ขาอื่นทั้งหมดต่อออก edge connector ใช้ต่อกับ Curiosity Nano Explorer หรือวงจรภายนอกได้ (ภาคผนวก ก)</p>
+
+<h2 id="first"><span class="n">2.5</span>Project แรก: ไฟกะพริบด้วย Timer0</h2>
+<p>Project ตัวอย่าง 01 เป็นแม่แบบตั้งต้นของทุก project: clock 32 MHz, Timer0 สร้าง interrupt ทุก 1 ms และ LED0 สลับทุก 5 วินาที</p>
+<ol class="steps">
+<li><b>สร้าง project</b> — คำสั่ง <b>MPLAB: Create New Project</b> เลือก device PIC16F13145, tool เป็น Curiosity Nano และ compiler XC8</li>
+<li><b>เปิด MCC</b> — <b>MPLAB MCC: Launch</b> แล้วตั้ง Clock Control: HFINTOSC, 32 MHz, divider 1</li>
+<li><b>ตั้ง Configuration Bits</b> — FEXTOSC = OFF, RSTOSC = HFINTOSC 32 MHz, WDTE = OFF, LVP = ON (บทที่ 3)</li>
+<li><b>เพิ่ม Timer0</b> — 16 บิต, clock HFINTOSC, prescaler 1:1, period 1 ms, เปิด interrupt</li>
+<li><b>ตั้งขา</b> — ใน Pin Grid ให้ RC2 เป็น output และตั้ง Custom Name = <code>LED</code></li>
+<li><b>Generate</b> — กด Generate แล้ว commit ผลลัพธ์แยกจาก commit ที่แก้โค้ดเอง</li>
+<li><b>เขียน main.c แล้ว build</b> — Ctrl+Shift+B จากนั้นโปรแกรมลงบอร์ด หรือกด F5 เพื่อ debug</li>
+</ol>
+<pre data-file="config.mcc/main.c — ไฟกะพริบตามมาตรฐานทีม" data-lang="c"><code><span class="c-p">#include "mcc_generated_files/system/system.h"</span>
+
+<span class="c-p">#define LED_TOGGLE_MS   5000u</span>
+
+<span class="c-c">// เรียกจาก ISR ของ Timer0 ทุก 1 ms -&gt; ต้องสั้น</span>
+<span class="c-k">static</span> <span class="c-k">void</span> tmr0_on_tick(<span class="c-k">void</span>)
+{
+    <span class="c-k">static</span> <span class="c-k">uint16_t</span> led_ms = <span class="c-n">0</span>;
+
+    <span class="c-k">if</span> (++led_ms &gt;= LED_TOGGLE_MS)
+    {
+        led_ms = <span class="c-n">0</span>;
+        LED_Toggle();
+    }
+}
+
+<span class="c-k">int</span> main(<span class="c-k">void</span>)
+{
+    SYSTEM_Initialize();
+    TMR0_OverflowCallbackRegister(tmr0_on_tick);   <span class="c-c">// ลงทะเบียนก่อนเปิด interrupt</span>
+    INTERRUPT_PeripheralInterruptEnable();
+    INTERRUPT_GlobalInterruptEnable();             <span class="c-c">// เปิดเป็นขั้นสุดท้าย</span>
+
+    <span class="c-k">while</span> (<span class="c-n">1</span>)
+    {
+    }
+}</code></pre>
+<div class="box note"><b>หมายเหตุ</b><p>โค้ดต้นฉบับของ Project 01 ใช้ <code>if(++LED_Cnt &gt; 5000)</code> ซึ่งสลับทุก 5,001 ms, ใช้ตัวนับ <code>uint32_t</code> ทั้งที่ค่าไม่เกิน 5,000 และเปิด GIE ก่อน PEIE โค้ดด้านบนแก้ทั้งสามจุดแล้ว</p></div>
+<p>ผลการ build แสดงขนาดหน่วยความจำที่ใช้ ให้ตรวจทุกครั้ง เช่น Project 02 (เพิ่ม UART + printf) ใช้ Program 1,064 words (13.0%) และ Data 103 bytes (10.1%) ที่ <code>-O0</code></p>
+
+<h2 id="debug"><span class="n">2.6</span>Debug บนบอร์ด</h2>
+<ul>
+<li>กด F5 เพื่อโปรแกรมและเริ่ม debug; PIC16F13145 มี breakpoint ฮาร์ดแวร์ 3 จุด</li>
+<li>Debug ใช้ <code>-O0</code> เพื่อให้ step ตรงบรรทัด; release ใช้ <code>-O2</code></li>
+<li>ขา RA0 (ICSPDAT), RA1 (ICSPCLK) และ RA3 (MCLR) ถูก debugger ใช้ ห้ามใช้เป็น GPIO ขณะ debug</li>
+<li>ต้องคง <code>LVP = ON</code> ไว้ เพื่อให้ debugger บนบอร์ดโปรแกรมชิปได้</li>
+</ul>
+
+<h2 id="exercise"><span class="n">2.7</span>แบบฝึกหัด</h2>
+<ol>
+<li>แก้ Project แรกให้ LED กะพริบทุก 500 ms แล้ววัดด้วยนาฬิกาจับเวลา 20 รอบ</li>
+<li>อ่านผล build แล้วจด Program และ Data ที่ใช้ จากนั้นเปลี่ยนเป็น <code>-O2</code> แล้วเปรียบเทียบ</li>
+<li>อธิบายว่าทำไม <code>settings.json</code> จึงไม่ควร commit</li>
+</ol>
+
+<div class="pager"><a href="ch01-overview.html"><small>← ก่อนหน้า</small>บทที่ 1 รู้จัก PIC16F13145</a><a class="nx" href="ch03-clock.html"><small>ถัดไป →</small>บทที่ 3 Clock และ Configuration Bits</a></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>

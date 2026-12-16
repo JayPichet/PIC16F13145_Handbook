@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>รู้จัก PIC16F13145 — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="index.html">← ก่อนหน้า</a><a class="nav" href="ch02-tools.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html" class="cur">1. รู้จัก PIC16F13145</a><div class="sec"><a href="#what">PIC16F13145 คืออะไร</a><a href="#family">ตระกูล PIC16F131xx</a><a href="#inside">ภายในชิป</a><a href="#memory">หน่วยความจำ</a><a href="#vs32">ต่างจาก MCU 32 บิตอย่างไร</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. Clock และ Configuration Bits</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html">7. EUSART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 10 บิต (ADCC)</a></li><li><a href="ch09-pwm.html">9. PWM 10 บิต</a></li><li><a href="ch10-i2c.html">10. I2C (MSSP1) และบอร์ด Explorer</a></li><li><a href="ch11-oled.html">11. จอ OLED SSD1306 และ Joystick</a></li><li><a href="ch12-clb.html">12. Configurable Logic Block (CLB)</a></li><li><a href="ch13-standards.html">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">1</span><div class="chap-no">บทที่ 1</div><h1>รู้จัก PIC16F13145</h1><p class="lead">MCU 8 บิต Enhanced Mid-Range, ตระกูล, ภายในชิป, หน่วยความจำ</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul><li>อธิบายได้ว่า PIC16F13145 ต่างจาก MCU 32 บิตอย่างไร</li><li>รู้จักตระกูล PIC16F131xx และเลือกรุ่นให้เหมาะกับงาน</li><li>บอกได้ว่ามี peripheral อะไรบ้างและใช้ทำอะไร</li><li>เข้าใจโครงสร้างหน่วยความจำแบบ bank และข้อจำกัดของ RAM 1 KB</li></ul></div>
+<h2 id="what"><span class="n">1.1</span>PIC16F13145 คืออะไร</h2>
+<p>PIC16F13145 เป็นไมโครคอนโทรลเลอร์ 8 บิตของ Microchip ที่ใช้ CPU แบบ <b>Enhanced Mid-Range</b> คำสั่งยาว 14 บิตต่อ word ทำงานได้สูงสุด 32 MHz โดย 1 คำสั่งใช้ 4 clock จึงได้ instruction cycle สั้นสุด 125 ns (8 MIPS) ชิปตระกูลนี้ออกแบบมาให้งานส่วนใหญ่ทำในฮาร์ดแวร์ (Core Independent Peripherals) และมี Configurable Logic Block (CLB) สำหรับสร้างวงจรลอจิกเฉพาะงาน</p>
+<div class="kv">
+  <div><span>ความเร็วสูงสุด</span><b>32</b> <small>MHz</small></div>
+  <div><span>Program Flash</span><b>14</b> <small>KB (8,192 words)</small></div>
+  <div><span>Data SRAM</span><b>1,024</b> <small>bytes</small></div>
+  <div><span>Hardware stack</span><b>16</b> <small>ระดับ</small></div>
+  <div><span>แรงดันใช้งาน</span><b>1.8–5.5</b> <small>V</small></div>
+  <div><span>ขา I/O (20 ขา)</span><b>18</b> <small>(RA3 รับเข้าอย่างเดียว)</small></div>
+  <div><span>ADC</span><b>10</b> <small>บิต, 100 ksps</small></div>
+  <div><span>CLB</span><b>32</b> <small>BLE + ตัวนับ 3 บิต</small></div>
+</div>
+
+<h2 id="family"><span class="n">1.2</span>ตระกูล PIC16F131xx</h2>
+<p>ตระกูลนี้มี 9 รุ่น แยกตามจำนวนขาและขนาดหน่วยความจำ ทุกรุ่นมี peripheral ชุดเดียวกัน จึงย้ายโค้ดระหว่างรุ่นได้ง่าย</p>
+<table>
+  <tr><th>จำนวนขา</th><th>Flash 3.5 KB / RAM 256 B</th><th>Flash 7 KB / RAM 512 B</th><th>Flash 14 KB / RAM 1 KB</th></tr>
+  <tr><td>8 ขา (I/O 6)</td><td>PIC16F13113</td><td>PIC16F13114</td><td>PIC16F13115</td></tr>
+  <tr><td>14 ขา (I/O 12)</td><td>PIC16F13123</td><td>PIC16F13124</td><td>PIC16F13125</td></tr>
+  <tr class="hl"><td>20 ขา (I/O 18)</td><td>PIC16F13143</td><td>PIC16F13144</td><td><b>PIC16F13145</b></td></tr>
+</table>
+<div class="box tip"><b>เคล็ดลับ</b><p>พัฒนาบนรุ่นใหญ่สุด (PIC16F13145) ก่อน แล้วค่อยดูขนาดโค้ดจริงจากผล build เพื่อเลือกรุ่นที่เล็กลงสำหรับงานผลิต</p></div>
+
+<h2 id="inside"><span class="n">1.3</span>ภายในชิป</h2>
+<table>
+  <tr><th>กลุ่ม</th><th>Peripheral</th><th>บทที่</th></tr>
+  <tr><td>Clock</td><td>HFINTOSC สูงสุด 32 MHz (±2%), LFINTOSC 31 kHz, MFINTOSC, คริสตัลภายนอก + 4xPLL, Fail-Safe Clock Monitor</td><td>3</td></tr>
+  <tr><td>I/O</td><td>18 ขา, weak pull-up, open-drain, slew rate, Interrupt-on-Change ทุกขา, PPS</td><td>4</td></tr>
+  <tr><td>Timer</td><td>TMR0 (8/16 บิต), TMR1 (16 บิต มี gate), TMR2 (8 บิต มี Hardware Limit Timer)</td><td>6</td></tr>
+  <tr><td>Analog</td><td>ADCC 10 บิต 100 ksps (17 ช่องภายนอก + 5 ภายใน), DAC 8 บิต, Comparator 2 ตัว (50 ns), FVR 2 ตัว (1.024/2.048/4.096 V)</td><td>8</td></tr>
+  <tr><td>Waveform</td><td>PWM 10 บิต 2 ตัว, CCP 2 ตัว (capture/compare 16 บิต, PWM 10 บิต)</td><td>9</td></tr>
+  <tr><td>สื่อสาร</td><td>EUSART 1 ตัว (RS-232/485, LIN), MSSP 1 ตัว (I2C หรือ SPI)</td><td>7, 10</td></tr>
+  <tr><td>Logic</td><td>CLB (32 BLE + ตัวนับ 3 บิต), CLC 4 ตัว</td><td>12</td></tr>
+  <tr><td>ความปลอดภัย</td><td>Windowed WDT, BOR/LPBOR, CRC 32 บิต + NVM scanner, Memory Access Partition</td><td>13</td></tr>
+  <tr><td>ประหยัดพลังงาน</td><td>Doze, Idle, Sleep (&lt; 600 nA ที่ 3 V เมื่อปิด WDT), PMD ปิด peripheral ที่ไม่ใช้</td><td>13</td></tr>
+</table>
+
+<h2 id="memory"><span class="n">1.4</span>หน่วยความจำ</h2>
+<h3>Program Flash</h3>
+<p>Flash มี 8,192 words (address 0000h–1FFFh) แต่ละ word 14 บิต ตำแหน่งสำคัญคือ <b>0000h = reset vector</b> และ <b>0004h = interrupt vector</b> ซึ่งมีเพียงตัวเดียว (บทที่ 5) Flash แบ่งเป็น Application block, Boot block และ Storage Area Flash (SAF) 128 words ท้ายหน่วยความจำ ซึ่งใช้เก็บข้อมูลแทน EEPROM ได้เมื่อเปิดใน config bits</p>
+<h3>Data memory</h3>
+<p>RAM แบ่งเป็น bank ละ 128 bytes แต่ละ bank มี core register 12 bytes, SFR สูงสุด 20 bytes, GPR สูงสุด 80 bytes และ <b>common RAM 16 bytes (70h–7Fh)</b> ที่เห็นได้จากทุก bank XC8 จัดการการสลับ bank ให้เอง ผู้เขียนโค้ด C ไม่ต้องสนใจ bank แต่ต้องรู้ว่าตัวแปรขนาดใหญ่จะถูกวางแบบ linear memory และเข้าถึงช้ากว่าตัวแปรเล็ก</p>
+<div class="box warn"><b>ระวัง</b><p>RAM ทั้งหมดมี 1,024 bytes เท่ากับภาพเต็มจอ OLED 128×64 พอดี ดังนั้นห้ามสร้าง buffer ขนาดใหญ่ ข้อมูลคงที่ เช่น font หรือรูปภาพ ต้องประกาศเป็น <code>const</code> เพื่อให้อยู่ใน Flash (บทที่ 11)</p></div>
+<h3>Stack</h3>
+<p>Stack เป็นฮาร์ดแวร์ 16 ระดับ ใช้เก็บ address กลับเท่านั้น (ไม่เก็บตัวแปร) การเรียกฟังก์ชันซ้อนกันรวมกับ interrupt ต้องไม่เกิน 16 ชั้น XC8 ใช้ compiled stack สำหรับตัวแปร local จึง <b>ห้ามใช้ recursion</b></p>
+
+<h2 id="vs32"><span class="n">1.5</span>ต่างจาก MCU 32 บิตอย่างไร</h2>
+<table>
+  <tr><th>เรื่อง</th><th>PIC16F13145 (8 บิต)</th><th>ผลต่อการเขียนโค้ด</th></tr>
+  <tr><td>ขนาดข้อมูลที่ CPU คำนวณ</td><td>8 บิตต่อครั้ง</td><td>ใช้ <code>uint8_t</code> เมื่อพอ; ค่า 16/32 บิตใช้หลายคำสั่ง</td></tr>
+  <tr><td>การคูณ/หาร</td><td>ไม่มีวงจรหาร ใช้ฟังก์ชันซอฟต์แวร์</td><td>หลีกเลี่ยงการหารใน ISR; หารด้วย 2<sup>n</sup> ใช้ shift</td></tr>
+  <tr><td>อ่านตัวแปร 16 บิต</td><td>อ่านทีละไบต์</td><td>ตัวแปรที่ใช้ร่วมกับ ISR ต้องอ่านขณะปิด interrupt (บทที่ 5)</td></tr>
+  <tr><td>Interrupt vector</td><td>ตัวเดียวที่ 0004h</td><td>ISR เดียวต้องเช็คทุกแหล่ง (MCC สร้างให้)</td></tr>
+  <tr><td>Floating point</td><td>ไม่มี FPU</td><td>ใช้ fixed-point; ห้าม float ในลูปหลัก</td></tr>
+  <tr><td>RAM</td><td>1 KB</td><td>ไม่มี malloc, ไม่มี frame buffer</td></tr>
+</table>
+
+<h2 id="exercise"><span class="n">1.6</span>แบบฝึกหัด</h2>
+<ol>
+<li>ที่ 32 MHz หนึ่ง instruction cycle ใช้เวลากี่ ns และใน 1 ms มีกี่ instruction cycle</li>
+<li>ถ้างานต้องการ Flash 6 KB, RAM 400 bytes และ I/O 10 ขา ควรเลือกรุ่นใดในตระกูล</li>
+<li>อธิบายว่าทำไมการเก็บภาพเต็มจอ 128×64 ใน RAM จึงทำไม่ได้บนชิปนี้</li>
+</ol>
+
+<div class="pager"><a href="index.html"><small>← ก่อนหน้า</small>หน้าแรก</a><a class="nx" href="ch02-tools.html"><small>ถัดไป →</small>บทที่ 2 เครื่องมือ บอร์ด และ Project แรก</a></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>

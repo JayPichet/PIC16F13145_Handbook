@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reset, Watchdog และมาตรฐานการเขียนโค้ด — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="ch12-clb.html">← ก่อนหน้า</a><a class="nav" href="appx-a-board.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก PIC16F13145</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. Clock และ Configuration Bits</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html">7. EUSART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 10 บิต (ADCC)</a></li><li><a href="ch09-pwm.html">9. PWM 10 บิต</a></li><li><a href="ch10-i2c.html">10. I2C (MSSP1) และบอร์ด Explorer</a></li><li><a href="ch11-oled.html">11. จอ OLED SSD1306 และ Joystick</a></li><li><a href="ch12-clb.html">12. Configurable Logic Block (CLB)</a></li><li><a href="ch13-standards.html" class="cur">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a><div class="sec"><a href="#reset">แหล่งของ Reset</a><a href="#wdt">Windowed Watchdog Timer</a><a href="#memory">หน่วยความจำและ Flash</a><a href="#rules">กฎหลัก 16 ข้อ</a><a href="#naming">การตั้งชื่อและรูปแบบโค้ด</a><a href="#checklist">Checklist ก่อนส่ง review</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">13</span><div class="chap-no">บทที่ 13</div><h1>Reset, Watchdog และมาตรฐานการเขียนโค้ด</h1><p class="lead">Reset, WWDT, หน่วยความจำ, กฎ 16 ข้อ, checklist</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul><li>อ่านสาเหตุของ reset ครั้งล่าสุดจาก PCON0</li><li>ตั้ง Windowed Watchdog Timer และ clear ในจุดที่ถูกต้อง</li><li>รู้กฎหลัก 16 ข้อของทีมและเหตุผลของแต่ละข้อ</li><li>ตรวจโค้ดด้วย checklist ก่อนส่ง review</li></ul></div>
+<h2 id="reset"><span class="n">13.1</span>แหล่งของ Reset</h2>
+<table>
+  <tr><th>แหล่ง</th><th>เกิดเมื่อ</th><th>บิตใน PCON0 (0 = เกิดขึ้น)</th></tr>
+  <tr><td>Power-on Reset (POR)</td><td>จ่ายไฟ</td><td>POR (บิต 1)</td></tr>
+  <tr><td>Brown-out Reset (BOR)</td><td>ไฟตกต่ำกว่าระดับที่ตั้ง (BOREN = ON)</td><td>BOR (บิต 0)</td></tr>
+  <tr><td>MCLR</td><td>ขา MCLR (RA3) ถูกดึงลง</td><td>RMCLR (บิต 3)</td></tr>
+  <tr><td>RESET instruction</td><td>เรียก <code>RESET()</code></td><td>RI (บิต 2)</td></tr>
+  <tr><td>Watchdog time-out</td><td>ไม่ clear WDT ทันเวลา</td><td>RWDT (บิต 4)</td></tr>
+  <tr><td>WDT window violation</td><td>clear WDT เร็วเกินหน้าต่าง</td><td>WDTWV (บิต 5)</td></tr>
+  <tr><td>Stack overflow / underflow</td><td>เรียกฟังก์ชันซ้อนเกิน 16 ชั้น (STVREN = ON)</td><td>STKOVF (บิต 7) / STKUNF (บิต 6) — 1 = เกิดขึ้น</td></tr>
+</table>
+<pre data-file="app/reset_cause.c — อ่านสาเหตุ reset ตอนเริ่มโปรแกรม (DS40002519 §10)" data-lang="c"><code><span class="c-p">#define PCON0_STKOVF   0x80u     // 1 = เกิด</span>
+<span class="c-p">#define PCON0_STKUNF   0x40u     // 1 = เกิด</span>
+<span class="c-p">#define PCON0_WDTWV    0x20u     // 0 = เกิด</span>
+<span class="c-p">#define PCON0_RWDT     0x10u     // 0 = เกิด</span>
+<span class="c-p">#define PCON0_RMCLR    0x08u     // 0 = เกิด</span>
+<span class="c-p">#define PCON0_RI       0x04u     // 0 = เกิด</span>
+<span class="c-p">#define PCON0_POR      0x02u     // 0 = เกิด</span>
+<span class="c-p">#define PCON0_BOR      0x01u     // 0 = เกิด</span>
+
+<span class="c-k">uint8_t</span> ResetCause_Read(<span class="c-k">void</span>)
+{
+    <span class="c-k">uint8_t</span> pcon = PCON0;
+
+    PCON0 = (<span class="c-k">uint8_t</span>)(PCON0_WDTWV | PCON0_RWDT | PCON0_RMCLR | PCON0_RI
+                    | PCON0_POR | PCON0_BOR);        <span class="c-c">// ตั้งกลับเป็นค่าเริ่ม ไว้ตรวจครั้งถัดไป</span>
+    <span class="c-k">return</span> pcon;
+}</code></pre>
+<div class="box tip"><b>เคล็ดลับ</b><p>พิมพ์ค่า PCON0 ทาง UART ทุกครั้งที่บูตในช่วงทดสอบ จะรู้ทันทีว่าบอร์ด reset เพราะไฟตก watchdog หรือ stack ล้น</p></div>
+
+<h2 id="wdt"><span class="n">13.2</span>Windowed Watchdog Timer</h2>
+<p>WWDT reset ชิปถ้าโปรแกรมไม่เรียก <code>CLRWDT()</code> ภายในเวลาที่ตั้ง และในโหมด window ยัง reset ถ้าเรียกเร็วเกินไปด้วย ใช้ clock 31 kHz (LFINTOSC หรือ MFINTOSC 31.25 kHz)</p>
+<table>
+  <tr><th>WDTCPS</th><th>ตัวหาร</th><th>time-out โดยประมาณ</th></tr>
+  <tr><td class="m">00101</td><td>1:1024</td><td>32 ms</td></tr>
+  <tr><td class="m">00111</td><td>1:4096</td><td>128 ms</td></tr>
+  <tr><td class="m">01000</td><td>1:8192</td><td>256 ms</td></tr>
+  <tr><td class="m">01010</td><td>1:32768</td><td>1 s</td></tr>
+  <tr><td class="m">01011</td><td>1:65536</td><td>2 s</td></tr>
+</table>
+<div class="box std"><b>มาตรฐานทีม</b><p>ปิด WDT ช่วงพัฒนา (WDTE = OFF) แล้วเปิดใน release พร้อมเรียก <code>CLRWDT()</code> <b>จุดเดียว</b>ใน super loop ห้าม clear ใน ISR เพราะ ISR ยังทำงานได้แม้ main ค้าง เลือก time-out ให้ยาวกว่ารอบที่ช้าที่สุดของ while(1) อย่างน้อย 2 เท่า (เช่นวาดจอ OLED ทั้งจอ)</p></div>
+
+<h2 id="memory"><span class="n">13.3</span>หน่วยความจำและ Flash</h2>
+<ul>
+<li>ตารางคงที่ (font, รูป, lookup) ต้องเป็น <code>const</code> เพื่ออยู่ใน Flash</li>
+<li>ตรวจ memory usage ทุก build ให้ RAM เหลืออย่างน้อย 20%</li>
+<li>เขียน Flash หรือ SAF ต้องใช้ unlock sequence <code>NVMCON2 = 0x55; NVMCON2 = 0xAA;</code> ขณะปิด GIE ผ่านฟังก์ชันเดียวเท่านั้น (§15.1.2.2)</li>
+<li>Peripheral ที่ไม่ใช้ควรปิดด้วย PMD เพื่อลดกระแส (§20)</li>
+</ul>
+
+<h2 id="rules"><span class="n">13.4</span>กฎหลัก 16 ข้อ</h2>
+<table>
+  <tr><th>#</th><th>กฎ</th><th>เหตุผล / บท</th></tr>
+  <tr><td>1</td><td>คอมไพล์ด้วย XC8 โดยไม่มี warning</td><td>warning มักเป็นบั๊กจริง</td></tr>
+  <tr><td>2</td><td>ตั้ง config bits ครบ CONFIG1–5 ในไฟล์เดียว</td><td>บทที่ 3</td></tr>
+  <tr><td>3</td><td>เขียนออกผ่าน LATx อ่านเข้าผ่าน PORTx</td><td>เลี่ยง read-modify-write (บทที่ 4)</td></tr>
+  <tr><td>4</td><td>เคลียร์ ANSELx ทุกขาที่ใช้เป็นดิจิทัล</td><td>ค่า reset เป็น analog (บทที่ 4)</td></tr>
+  <tr><td>5</td><td>ตั้ง PPS ก่อนเปิด peripheral แล้วล็อก</td><td>PPS1WAY = ON (บทที่ 4)</td></tr>
+  <tr><td>6</td><td>ISR สั้น: เคลียร์ flag, ตั้งตัวแปร volatile, ออก</td><td>บทที่ 5</td></tr>
+  <tr><td>7</td><td>ตัวแปรที่ใช้กับ ISR เป็น volatile และอ่านค่าหลายไบต์ขณะปิด interrupt</td><td>torn read (บทที่ 5)</td></tr>
+  <tr><td>8</td><td>ห้าม malloc, recursion, float ในลูปหลัก</td><td>RAM 1 KB, stack 16 ระดับ (บทที่ 1)</td></tr>
+  <tr><td>9</td><td>Logic ที่ต้องเร็วหรือทำงานขณะ sleep ทำใน CLB</td><td>บทที่ 12</td></tr>
+  <tr><td>10</td><td>Magic number เป็น #define หรือ enum ที่มีหน่วยในชื่อ</td><td>อ่านง่าย ตรวจหน่วยได้</td></tr>
+  <tr><td>11</td><td>ห้าม printf/putch ใน ISR หรือ callback; format ต้องตรงชนิด</td><td>บทที่ 7</td></tr>
+  <tr><td>12</td><td>ลงทะเบียน callback ก่อนเปิด PEIE/GIE; เปิด interrupt เฉพาะที่ใช้</td><td>บทที่ 5–6</td></tr>
+  <tr><td>13</td><td>ใน ISR ห้ามหาร/คูณเลขที่ไม่ใช่ 2<sup>n</sup>, ห้ามเลื่อน array, ห้ามเขียน peripheral ซ้ำใน while(1)</td><td>บทที่ 8–9</td></tr>
+  <tr><td>14</td><td>I2C แบบ non-blocking: รอใน while(1), buffer static, เช็ค error, address 7 บิตไม่ shift</td><td>บทที่ 10</td></tr>
+  <tr><td>15</td><td>ห้าม buffer ใหญ่ใน RAM; ข้อมูลคงที่เป็น const</td><td>บทที่ 11</td></tr>
+  <tr><td>16</td><td>ทุก peripheral และขาตั้งใน MCC แล้ว Generate ห้าม copy หรือแก้ไฟล์ใน mcc_generated_files</td><td>บทที่ 2, 9</td></tr>
+</table>
+
+<h2 id="naming"><span class="n">13.5</span>การตั้งชื่อและรูปแบบโค้ด</h2>
+<table>
+  <tr><th>สิ่งที่ตั้งชื่อ</th><th>รูปแบบ</th><th>ตัวอย่าง</th></tr>
+  <tr><td>ไฟล์</td><td>snake_case</td><td><code>led_driver.c</code></td></tr>
+  <tr><td>ฟังก์ชัน public</td><td>Module_VerbNoun</td><td><code>Led_Toggle()</code></td></tr>
+  <tr><td>ฟังก์ชัน private</td><td>static + snake_case</td><td><code>static void update_state(void)</code></td></tr>
+  <tr><td>ตัวแปร global ของโมดูล</td><td>static + คำนำ s_</td><td><code>s_rx_head</code></td></tr>
+  <tr><td>ค่าคงที่ / macro</td><td>UPPER_SNAKE + หน่วย</td><td><code>DEBOUNCE_MS</code></td></tr>
+  <tr><td>type / enum value</td><td>snake_case_t / MODULE_UPPER</td><td><code>app_state_t</code>, <code>APP_STATE_IDLE</code></td></tr>
+  <tr><td>ขา I/O</td><td>Custom Name ใน MCC Pin Grid</td><td><code>LED</code> → <code>LED_Toggle()</code></td></tr>
+</table>
+<ul>
+<li>ย่อหน้า 4 space ห้ามใช้ tab, บรรทัดละไม่เกิน 100 ตัวอักษร, ใส่ <code>{}</code> ทุก if/for/while</li>
+<li>ใช้ <code>&lt;stdint.h&gt;</code> และ <code>&lt;stdbool.h&gt;</code> ห้ามใช้ <code>int</code> เปล่า; <code>switch</code> ต้องมี <code>default</code></li>
+<li>คอมเมนต์อธิบายเหตุผล ค่าจาก datasheet อ้างหัวข้อ เช่น <code>// DS40002519 §18.5</code></li>
+<li>ไฟล์ทั้ง project ใช้ line ending แบบเดียวกัน (กำหนดด้วย <code>.gitattributes</code>)</li>
+</ul>
+
+<h2 id="checklist"><span class="n">13.6</span>Checklist ก่อนส่ง review</h2>
+<ul>
+<li>☐ Build ไม่มี warning และบันทึก memory usage (RAM เหลือ ≥ 20%)</li>
+<li>☐ <code>config.mc3</code> ตรงกับไฟล์ใน <code>mcc_generated_files</code> (Generate ใหม่แล้วไม่มี diff)</li>
+<li>☐ ไม่มี printf, การรอ I2C หรือการหารใน ISR/callback</li>
+<li>☐ Callback ลงทะเบียนก่อนเปิด interrupt และไม่มี interrupt ที่เปิดไว้โดยไม่มีงาน</li>
+<li>☐ ตัวแปรที่ใช้กับ ISR เป็น volatile และอ่านแบบ atomic</li>
+<li>☐ ขาดิจิทัลเคลียร์ ANSEL, RC5 เป็น input, ปุ่มเปิด WPU, PPS ถูกล็อก</li>
+<li>☐ เปลี่ยนหลายขาพร้อมกันด้วยการเขียน LATx ครั้งเดียว</li>
+<li>☐ Buffer ของ I2C เป็น static และเช็ค error ทุกครั้ง</li>
+<li>☐ วัดเวลาของงานที่ช้าที่สุดใน while(1) แล้ว และไม่เกินรอบของงานอื่น</li>
+<li>☐ ภาพกราฟิกและ font ออกแบบเองหรือมีสิทธิ์ใช้</li>
+<li>☐ README บันทึกเวอร์ชันเครื่องมือและ jumper ที่ใช้บน Explorer</li>
+</ul>
+
+<h2 id="exercise"><span class="n">13.7</span>แบบฝึกหัด</h2>
+<ol>
+<li>ถ้าอ่าน PCON0 ได้ 0x2F หลังบูต เกิด reset จากสาเหตุใด</li>
+<li>while(1) รอบที่ช้าที่สุดใช้ 120 ms ควรเลือก WDTCPS เท่าไร</li>
+<li>นำ checklist ไปตรวจ Project 04 ต้นฉบับ แล้วนับว่าผิดกี่ข้อ</li>
+</ol>
+
+<div class="pager"><a href="ch12-clb.html"><small>← ก่อนหน้า</small>บทที่ 12 Configurable Logic Block (CLB)</a><a class="nx" href="appx-a-board.html"><small>ถัดไป →</small>ภาคผนวก ก แผนผังขาบอร์ด</a></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clock และ Configuration Bits — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="ch02-tools.html">← ก่อนหน้า</a><a class="nav" href="ch04-gpio.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก PIC16F13145</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html" class="cur">3. Clock และ Configuration Bits</a><div class="sec"><a href="#sources">แหล่ง clock</a><a href="#mcc">ตั้ง clock ใน MCC</a><a href="#config">Configuration Bits</a><a href="#accuracy">ความแม่นของ clock</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html">7. EUSART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 10 บิต (ADCC)</a></li><li><a href="ch09-pwm.html">9. PWM 10 บิต</a></li><li><a href="ch10-i2c.html">10. I2C (MSSP1) และบอร์ด Explorer</a></li><li><a href="ch11-oled.html">11. จอ OLED SSD1306 และ Joystick</a></li><li><a href="ch12-clb.html">12. Configurable Logic Block (CLB)</a></li><li><a href="ch13-standards.html">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">3</span><div class="chap-no">บทที่ 3</div><h1>Clock และ Configuration Bits</h1><p class="lead">HFINTOSC 32 MHz, OSCFRQ, CONFIG1–5, LVP, PPS1WAY</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul><li>อธิบายแหล่ง clock ภายในชิปและเลือกใช้ได้</li><li>ตั้ง HFINTOSC 32 MHz ทั้งใน config bits และใน MCC</li><li>เข้าใจความหมายของ CONFIG1–CONFIG5 ที่ทีมใช้</li><li>รู้ว่าทำไมต้องคง LVP = ON และผลของ PPS1WAY</li></ul></div>
+<h2 id="sources"><span class="n">3.1</span>แหล่ง clock</h2>
+<table>
+  <tr><th>แหล่ง</th><th>ความถี่</th><th>ใช้เมื่อ</th></tr>
+  <tr class="hl"><td>HFINTOSC</td><td>1–32 MHz (เลือกด้วย OSCFRQ), ±2% หลัง calibrate</td><td>clock หลักของทีม (32 MHz)</td></tr>
+  <tr><td>MFINTOSC</td><td>500 kHz และ 31.25 kHz</td><td>clock อ้างอิงของ WDT และ peripheral บางตัว</td></tr>
+  <tr><td>LFINTOSC</td><td>31 kHz</td><td>งานกินไฟต่ำ, WDT</td></tr>
+  <tr><td>EXTOSC</td><td>คริสตัล/resonator 3 โหมด, EC 2 โหมด, มี 4xPLL</td><td>ต้องการความแม่นยำสูงกว่า ±2%</td></tr>
+  <tr><td>SOSC</td><td>32.768 kHz</td><td>นาฬิกา (บน Curiosity Nano มี footprint ที่ RA4/RA5 แต่ไม่ได้ต่อจากโรงงาน)</td></tr>
+</table>
+<p>CPU ใช้ FOSC และทำงาน 1 คำสั่งต่อ 4 clock ดังนั้นที่ FOSC = 32 MHz จะได้ FOSC/4 = 8 MHz (instruction cycle 125 ns) peripheral หลายตัว เช่น Timer2 และ MSSP ใช้ FOSC/4 หรือ FOSC เป็นฐานเวลา</p>
+<figure><svg viewBox="0 0 640 150" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
+<rect x="10" y="40" width="130" height="50" rx="6" fill="#fbeef0" stroke="#c8102e"/><text x="75" y="62" text-anchor="middle">HFINTOSC</text><text x="75" y="80" text-anchor="middle" font-size="11">OSCFRQ = 32 MHz</text>
+<rect x="190" y="40" width="110" height="50" rx="6" fill="#fff" stroke="#1f2430"/><text x="245" y="62" text-anchor="middle">NOSC / NDIV</text><text x="245" y="80" text-anchor="middle" font-size="11">÷1</text>
+<rect x="350" y="40" width="110" height="50" rx="6" fill="#1f2430"/><text x="405" y="70" text-anchor="middle" fill="#fff">FOSC 32 MHz</text>
+<rect x="510" y="10" width="120" height="40" rx="6" fill="#fff" stroke="#626b7a"/><text x="570" y="35" text-anchor="middle">CPU, ADC, PWM</text>
+<rect x="510" y="80" width="120" height="40" rx="6" fill="#fff" stroke="#626b7a"/><text x="570" y="105" text-anchor="middle">FOSC/4 = 8 MHz</text>
+<path d="M140 65H190M300 65H350M460 55L510 30M460 75L510 100" stroke="#1f2430" stroke-width="1.6" fill="none"/>
+</svg><figcaption>รูป 3-1 เส้นทาง clock ที่ทีมใช้ (HFINTOSC 32 MHz, divider 1)</figcaption></figure>
+
+<h2 id="mcc"><span class="n">3.2</span>ตั้ง clock ใน MCC</h2>
+<table>
+  <tr><th>ช่องใน MCC (Clock Control)</th><th>ค่า</th><th>ผลในโค้ด</th></tr>
+  <tr><td>Clock Source</td><td>HFINTOSC</td><td><code>OSCCON1</code> (NOSC)</td></tr>
+  <tr><td>HF Internal Clock</td><td>32 MHz</td><td><code>OSCFRQ = 5</code></td></tr>
+  <tr><td>Clock Divider</td><td>1</td><td><code>OSCCON1</code> (NDIV = 0)</td></tr>
+</table>
+<p>เพราะตั้ง <code>RSTOSC = HFINTOSC 32 MHz</code> ไว้ใน config bits ชิปจึงเริ่มทำงานที่ 32 MHz ตั้งแต่ reset และ <code>CLOCK_Initialize()</code> ของ MCC เพียงยืนยันค่าเดิม</p>
+
+<h2 id="config"><span class="n">3.3</span>Configuration Bits</h2>
+<p>Config bits เป็นค่าที่เขียนลง Flash พร้อมโปรแกรม (CONFIG1–CONFIG5) อ่านตอน reset ก่อนโค้ดเริ่มทำงาน MCC สร้างไว้ใน <code>config_bits.c</code></p>
+<table>
+  <tr><th>Bit</th><th>ค่าที่ทีมใช้</th><th>ความหมาย</th></tr>
+  <tr><td>FEXTOSC</td><td>OFF</td><td>ไม่ใช้ oscillator ภายนอก</td></tr>
+  <tr><td>RSTOSC</td><td>HFINTOSC 32 MHz</td><td>clock ตอนเริ่มทำงาน</td></tr>
+  <tr><td>FCMEN</td><td>ON</td><td>Fail-Safe Clock Monitor</td></tr>
+  <tr><td>WDTE</td><td>OFF (ช่วงพัฒนา)</td><td>Watchdog; เปิดใน release (บทที่ 13)</td></tr>
+  <tr><td>BOREN</td><td>ON</td><td>Brown-out Reset เมื่อไฟตก</td></tr>
+  <tr><td>STVREN</td><td>ON</td><td>reset เมื่อ stack overflow/underflow</td></tr>
+  <tr><td>PPS1WAY</td><td>ON</td><td>ล็อก PPS แล้วปลดล็อกได้ครั้งเดียว (บทที่ 4)</td></tr>
+  <tr class="hl"><td>LVP</td><td>ON</td><td>ต้อง ON เพื่อให้ debugger บนบอร์ดโปรแกรมได้</td></tr>
+</table>
+<div class="box std"><b>มาตรฐานทีม</b><p>ตั้ง CONFIG1–CONFIG5 ให้ครบในไฟล์เดียว (<code>config_bits.c</code> จาก MCC) ห้ามกระจาย <code>#pragma config</code> ไว้หลายไฟล์ (DS40002519 §8.6)</p></div>
+
+<h2 id="accuracy"><span class="n">3.4</span>ความแม่นของ clock</h2>
+<p>HFINTOSC คลาดได้ ±2% หลัง calibrate ซึ่งพอสำหรับ UART 9600 baud (ยอมคลาดรวมได้ราว ±2–3%) และ timer ทั่วไป แต่ไม่พอสำหรับนาฬิกาที่ต้องเดินตรงหลายวัน ถ้าต้องการความแม่นยำสูง ให้ใช้คริสตัลภายนอกหรือ SOSC 32.768 kHz</p>
+<div class="box tip"><b>เคล็ดลับ</b><p>ตรวจความถี่จริงโดยให้ Timer สลับขาทุก 1 ms แล้ววัดด้วย oscilloscope หรือส่งออก clock ผ่าน CLKOUT</p></div>
+
+<h2 id="exercise"><span class="n">3.5</span>แบบฝึกหัด</h2>
+<ol>
+<li>ถ้าเปลี่ยน OSCFRQ เป็น 16 MHz ค่า Timer0 reload สำหรับ 1 ms ต้องเป็นเท่าไร (ดูบทที่ 6)</li>
+<li>อธิบายผลที่เกิดขึ้นถ้าตั้ง LVP = OFF แล้วโปรแกรมลงบอร์ด Curiosity Nano</li>
+<li>คำนวณว่า clock ที่คลาด 2% ทำให้นาฬิกาคลาดกี่นาทีต่อวัน</li>
+</ol>
+
+<div class="pager"><a href="ch02-tools.html"><small>← ก่อนหน้า</small>บทที่ 2 เครื่องมือ บอร์ด และ Project แรก</a><a class="nx" href="ch04-gpio.html"><small>ถัดไป →</small>บทที่ 4 GPIO และ Peripheral Pin Select</a></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>

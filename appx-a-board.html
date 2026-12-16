@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>แผนผังขาบอร์ด — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="ch13-standards.html">← ก่อนหน้า</a><a class="nav" href="appx-b-reference.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก PIC16F13145</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. Clock และ Configuration Bits</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html">7. EUSART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 10 บิต (ADCC)</a></li><li><a href="ch09-pwm.html">9. PWM 10 บิต</a></li><li><a href="ch10-i2c.html">10. I2C (MSSP1) และบอร์ด Explorer</a></li><li><a href="ch11-oled.html">11. จอ OLED SSD1306 และ Joystick</a></li><li><a href="ch12-clb.html">12. Configurable Logic Block (CLB)</a></li><li><a href="ch13-standards.html">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html" class="cur">ก — แผนผังขาบอร์ด</a><div class="sec"><a href="#nano">Curiosity Nano PIC16F13145 (EV06M52A)</a><a href="#pins">ขาของ PIC16F13145 แบบ 20 ขา</a><a href="#explorer">Curiosity Nano Explorer (EV58G97A)</a><a href="#projects">ขาที่ใช้ใน Project ตัวอย่าง</a></div></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">ก</span><div class="chap-no">ภาคผนวก ก</div><h1>แผนผังขาบอร์ด</h1><p class="lead">Curiosity Nano EV06M52A และ Explorer EV58G97A</p></header>
+<h2 id="nano"><span class="n">ก.1</span>Curiosity Nano PIC16F13145 (EV06M52A)</h2>
+<table>
+  <tr><th>สัญญาณ</th><th>ขา</th><th>หมายเหตุ</th></tr>
+  <tr class="hl"><td>LED0 (สีเหลือง)</td><td>RC2</td><td>active low; ใช้ GPIO หรือ PWM ได้</td></tr>
+  <tr class="hl"><td>SW0</td><td>RC3</td><td>active low; เปิด WPUC3; ต่อกับ DBG2 ของ debugger ด้วย</td></tr>
+  <tr><td>UART TX → CDC RX</td><td>RC4</td><td>virtual COM ผ่าน debugger (<code>RC4PPS = 0x13</code>)</td></tr>
+  <tr><td>UART RX ← CDC TX</td><td>RC5</td><td>ต้องเป็น input (<code>RX1PPS = 0x15</code>)</td></tr>
+  <tr><td>I2C SDA</td><td>RB4</td><td>ไม่มี pull-up บน Nano</td></tr>
+  <tr><td>I2C SCL</td><td>RB6</td><td>ไม่มี pull-up บน Nano</td></tr>
+  <tr><td>SPI MOSI</td><td>RC6</td><td>ตาม pinout ของบอร์ด</td></tr>
+  <tr><td>ICSPDAT / ICSPCLK</td><td>RA0 / RA1</td><td>DBG0 / DBG1 — ห้ามใช้เป็น GPIO ขณะ debug</td></tr>
+  <tr><td>MCLR</td><td>RA3</td><td>DBG3 — input อย่างเดียว</td></tr>
+  <tr><td>คริสตัล 32.768 kHz</td><td>RA4 / RA5</td><td>มี footprint แต่ไม่ได้ต่อจากโรงงาน</td></tr>
+  <tr><td>VTG</td><td>—</td><td>1.8–5.1 V ตั้งจาก debugger</td></tr>
+  <tr><td>VOFF</td><td>—</td><td>ดึงลงเพื่อปิด regulator ของเป้าหมาย</td></tr>
+</table>
+<p>ขา I/O ทั้งหมดต่อออก edge connector ข้อมูลจาก DS50003649A</p>
+
+<h2 id="pins"><span class="n">ก.2</span>ขาของ PIC16F13145 แบบ 20 ขา</h2>
+<table>
+  <tr><th>พอร์ต</th><th>ขา</th><th>ใช้ในเล่มนี้</th></tr>
+  <tr><td>PORTA</td><td>RA0–RA5 (RA3 input อย่างเดียว)</td><td>RA2 = ANA2 (ADC), RA4/RA5 = OLED_RESET/OLED_A0 ใน Project 07–12 (ยังไม่ยืนยัน)</td></tr>
+  <tr><td>PORTB</td><td>RB4–RB7</td><td>RB4 = SDA1, RB6 = SCL1</td></tr>
+  <tr><td>PORTC</td><td>RC0–RC7</td><td>RC0/RC1 = OUT0/OUT1, RC2 = LED/PWM1, RC3 = SW0, RC4/RC5 = UART, RC6 = PWM1 (Project 07)</td></tr>
+</table>
+
+<h2 id="explorer"><span class="n">ก.3</span>Curiosity Nano Explorer (EV58G97A)</h2>
+<table>
+  <tr><th>อุปกรณ์</th><th>การเชื่อมต่อ</th><th>หมายเหตุ</th></tr>
+  <tr><td>OLED 1.30" SSD1306 128×64</td><td>I2C 0x3D</td><td>0x3C ถ้าต่อ A0 ลง GND</td></tr>
+  <tr><td>I/O Expander 2 MCP23008</td><td>I2C 0x24</td><td>GP0–GP4 = joystick UP/LEFT/DOWN/RIGHT/PUSH, GP5–GP7 = SW3/SW2/SW1</td></tr>
+  <tr><td>I/O Expander 1 MCP23008</td><td>I2C 0x25</td><td>แถว LED</td></tr>
+  <tr><td>Temperature sensor MCP9808</td><td>I2C 0x1C</td><td></td></tr>
+  <tr><td>Proximity/ambient light VCNL4200</td><td>I2C 0x51</td><td></td></tr>
+  <tr><td>EEPROM AT24CM02</td><td>I2C 0x54–0x57</td><td>2 Mb</td></tr>
+  <tr><td>Secure element ATECC608B</td><td>I2C 0x58</td><td></td></tr>
+  <tr><td>Pull-up I2C</td><td>2.7 kΩ / 5.1 kΩ</td><td>SDA/SCL ที่ช่อง COM; สวิตช์ S500 แยกบัส</td></tr>
+  <tr><td>ไฟเลี้ยง CNANO</td><td>3.3 V</td><td>Explorer จ่ายแรงดันคงที่ให้บอร์ด Nano</td></tr>
+</table>
+<div class="box note"><b>หมายเหตุ</b><p>สายสัญญาณบน Explorer remap ได้ทุกขา ตารางจับคู่ขา Explorer ↔ PIC16F13145 (potentiometer, LED, ขา RESET ของ OLED) อยู่ในเอกสาร "Curiosity Nano Explorer Pinouts" ซึ่งทีมยังไม่ได้รับ ให้บันทึก jumper ที่ใช้ไว้ใน README ของแต่ละ project</p></div>
+
+<h2 id="projects"><span class="n">ก.4</span>ขาที่ใช้ใน Project ตัวอย่าง</h2>
+<table>
+  <tr><th>Project</th><th>เรื่อง</th><th>ขาและ peripheral</th></tr>
+  <tr><td>01</td><td>Timer0 + LED</td><td>RC2 = LED, TMR0 1 ms</td></tr>
+  <tr><td>02</td><td>UART + printf</td><td>+ RC4/RC5 EUSART1 9600</td></tr>
+  <tr><td>03</td><td>ADC</td><td>+ RA2 ANA2, TMR2 1 ms ทริก</td></tr>
+  <tr><td>04</td><td>PWM</td><td>RC2 = PWM1, TMR2 4 ms</td></tr>
+  <tr><td>05</td><td>I2C Host</td><td>03 + RB4/RB6 MSSP1 100 kHz</td></tr>
+  <tr><td>06</td><td>Sequence 8</td><td>RC0–RC2 output, TMR0</td></tr>
+  <tr><td>07–08</td><td>OLED 3 บรรทัด</td><td>I2C + OLED, PWM1 ที่ RC6, RC0–RC2</td></tr>
+  <tr><td>09–10</td><td>รูปบน OLED + joystick</td><td>I2C + OLED + MCP23008</td></tr>
+  <tr><td>11–12</td><td>ภาพเคลื่อนไหว + RC0–RC2</td><td>09–10 + ลูกไฟ, พื้นหลังเลื่อน</td></tr>
+</table>
+
+<div class="pager"><a href="ch13-standards.html"><small>← ก่อนหน้า</small>บทที่ 13 Reset, Watchdog และมาตรฐานการเขียนโค้ด</a><a class="nx" href="appx-b-reference.html"><small>ถัดไป →</small>ภาคผนวก ข สูตร ค่า Register และคำศัพท์</a></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>

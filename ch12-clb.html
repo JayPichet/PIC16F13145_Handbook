@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Configurable Logic Block (CLB) — คู่มือ PIC16F13145</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>PIC</i>คู่มือ PIC16F13145</a><span class="sp"></span><a class="nav" href="ch11-oled.html">← ก่อนหน้า</a><a class="nav" href="ch13-standards.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก PIC16F13145</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. Clock และ Configuration Bits</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer0 และ Timer2</a></li><li><a href="ch07-uart.html">7. EUSART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 10 บิต (ADCC)</a></li><li><a href="ch09-pwm.html">9. PWM 10 บิต</a></li><li><a href="ch10-i2c.html">10. I2C (MSSP1) และบอร์ด Explorer</a></li><li><a href="ch11-oled.html">11. จอ OLED SSD1306 และ Joystick</a></li><li><a href="ch12-clb.html" class="cur">12. Configurable Logic Block (CLB)</a><div class="sec"><a href="#what">CLB คืออะไร</a><a href="#ble">Basic Logic Element (BLE)</a><a href="#io">Input, output และ clock</a><a href="#when">ทำในฮาร์ดแวร์หรือเฟิร์มแวร์</a><a href="#design">ขั้นตอนออกแบบ (AN5876)</a><a href="#example">ตัวอย่าง: sequence 8 ขั้นตอนด้วยตัวนับ 3 บิต</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch13-standards.html">13. Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">12</span><div class="chap-no">บทที่ 12</div><h1>Configurable Logic Block (CLB)</h1><p class="lead">BLE, LUT, ตัวนับ 3 บิต, hardware state machine</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul><li>อธิบายโครงสร้างของ CLB: BLE, LUT, flip-flop และตัวนับ 3 บิต</li><li>รู้ว่างานแบบใดควรทำใน CLB แทนเฟิร์มแวร์</li><li>ออกแบบ hardware state machine ตามขั้นตอนของ AN5876</li><li>ใช้ CLBSWIN ส่งค่าจากเฟิร์มแวร์เข้า CLB และส่งผลออกขาด้วย PPS</li></ul></div>
+<h2 id="what"><span class="n">12.1</span>CLB คืออะไร</h2>
+<p>Configurable Logic Block (CLB) คือวงจรลอจิกที่โปรแกรมได้ภายในชิป ทำหน้าที่คล้าย FPGA ขนาดเล็ก สร้างได้ทั้งวงจร combinational และ sequential ทำงานโดยไม่ใช้ CPU จึงตอบสนองเร็วระดับ clock ของ CLB และทำงานต่อได้ขณะ CPU sleep</p>
+<div class="kv">
+  <div><span>Basic Logic Element</span><b>32</b> <small>BLE</small></div>
+  <div><span>LUT ต่อ BLE</span><b>4</b> <small>input, 1 output</small></div>
+  <div><span>ตัวนับในตัว</span><b>3</b> <small>บิต</small></div>
+  <div><span>Output ไป PPS</span><b>8</b> <small>CLBPPSOUT0–7</small></div>
+</div>
+
+<h2 id="ble"><span class="n">12.2</span>Basic Logic Element (BLE)</h2>
+<p>BLE แต่ละตัวมี Look-Up Table (LUT) 4 input ซึ่งเก็บผลลัพธ์ 16 ค่าสำหรับทุกชุดของ input และมี flip-flop ที่เลือกได้ว่าจะส่งผลของ LUT ออกตรง หรือผ่าน flip-flop ตาม clock ของ CLB (BLE_clk)</p>
+<ul>
+<li>LUT ไม่มี reset ส่วน flip-flop ถูก reset ได้ด้วยการเคลียร์ <code>CLBCONbits.EN</code>, ตั้งบิต PMD <code>CLBMD</code> หรือ device reset</li>
+<li>Output ของ BLE ป้อนกลับเป็น input ของ BLE อื่นได้ และต่อภายในไปยัง peripheral เช่น ADC trigger, CCP capture, clock/gate ของ TMR0–TMR2</li>
+</ul>
+<div class="box warn"><b>ระวัง</b><p>LUT ที่ไม่ได้ใช้ต้องตั้งเป็น 0 ทั้งหมดเพื่อลดกระแส (DS40002519 §29.2) CLB Synthesizer ทำให้อัตโนมัติ แต่ถ้าแก้ bitstream เองต้องระวัง</p></div>
+
+<h2 id="io"><span class="n">12.3</span>Input, output และ clock</h2>
+<table>
+  <tr><th>ส่วน</th><th>รายละเอียด</th></tr>
+  <tr><td>Software input</td><td><code>CLBSWINU/H/M/L</code> รวม 32 บิต ให้เฟิร์มแวร์ส่งค่าเข้า CLB</td></tr>
+  <tr><td>Input จากขา</td><td><code>CLBIN0PPS–CLBIN3PPS</code> เลือกขาด้วย PPS</td></tr>
+  <tr><td>Input จาก peripheral</td><td>timer, comparator, CLC ฯลฯ ผ่าน input selection และ edge detector</td></tr>
+  <tr><td>Output ไปขา</td><td>CLBPPSOUT0–7 → <code>RxyPPS = 0x24–0x2B</code>; <code>CLBPPSCONx</code> ควบคุม TRIS สำหรับ tri-state</td></tr>
+  <tr><td>Clock</td><td>เลือกด้วย <code>CLBCLK</code> (oscillator, timer, PPS input) และมีตัวหาร clock</td></tr>
+  <tr><td>Interrupt</td><td>4 ตัว (CLB1IF0–3) แต่ละตัวเลือก BLE ได้ 1 ใน 8 ของกลุ่ม ทริกที่ขอบขาขึ้น</td></tr>
+  <tr><td>ตัวนับ 3 บิต</td><td>นับด้วย BLE_clk, stop/reset จาก BLE ใดก็ได้, ทุกบิตเป็น input ของ BLE</td></tr>
+</table>
+<p>การตั้งค่า LUT และการเชื่อมต่อทำผ่าน Configuration Interface เท่านั้น (ไม่ใช่ SFR) ข้อมูลถูกเก็บใน Flash และ NVM scanner โหลดเข้า CLB ตอนเริ่มทำงาน</p>
+<div class="box std"><b>มาตรฐานทีม</b><p>ต้องให้ NVM scanner โหลด config เสร็จก่อนตั้ง <code>CLBCONbits.EN = 1</code> (§29.1) · เขียน CLBSWIN ให้ครบในครั้งเดียว และตั้งชื่อบิตด้วย <code>#define CLB_SWIN_xxx</code> · interrupt จาก CLB ต้องเคลียร์ flag เองใน ISR</p></div>
+
+<h2 id="when"><span class="n">12.4</span>ทำในฮาร์ดแวร์หรือเฟิร์มแวร์</h2>
+<table>
+  <caption>ตาราง 12-1 เทียบส่วนของ state machine (AN5876 Table 1-2)</caption>
+  <tr><th>ส่วน</th><th>เฟิร์มแวร์</th><th>CLB</th></tr>
+  <tr><td>State</td><td>ตัวแปร enum</td><td>flip-flop ใน BLE</td></tr>
+  <tr><td>Next-state function</td><td>switch</td><td>LUT</td></tr>
+  <tr><td>Output function</td><td>โค้ด</td><td>LUT → PPS</td></tr>
+  <tr><td>เวลาของ state</td><td>ตัวนับซอฟต์แวร์</td><td>Timer หรือตัวนับ 3 บิต</td></tr>
+</table>
+<ul>
+<li><b>ใช้ CLB</b> เมื่อ timing ต้องแม่นระดับไมโครวินาที, ต้องทำงานขณะ CPU sleep หรือต้องการประหยัดพลังงาน</li>
+<li><b>ใช้เฟิร์มแวร์</b> เมื่อจำนวน state เกินที่ 32 BLE รองรับ หรือต้องคำนวณตัวเลข</li>
+<li><b>ใช้ CLC</b> (4 ตัว) ก่อน ถ้า logic มีแค่เกตผสมไม่กี่ตัว แล้วเก็บ BLE ไว้สำหรับ state machine</li>
+</ul>
+
+<h2 id="design"><span class="n">12.5</span>ขั้นตอนออกแบบ (AN5876)</h2>
+<ol class="steps">
+<li><b>ระบุ state, input และ output</b> — และ class ของ state machine (Moore = output ขึ้นกับ state อย่างเดียว, Mealy = ขึ้นกับ state และ input)</li>
+<li><b>วาด state diagram</b> — ทุก state ต้องมีทางออกสำหรับทุกชุดของ input</li>
+<li><b>ทำ state transition table</b> — กำหนดรหัส state ให้ state เริ่มต้นเป็น 000… เพราะ flip-flop reset เป็น 0</li>
+<li><b>สังเคราะห์ใน CLB Synthesizer</b> — ใน MCC Melody หรือ logic.microchip.com แล้วทดสอบทุก transition บนบอร์ด</li>
+</ol>
+<div class="box std"><b>มาตรฐานทีม</b><p>เก็บผลลัพธ์ทุกขั้น (ตาราง, diagram, ไฟล์ต้นทาง schematic/Verilog) ไว้ใน <code>clb/README.md</code> และ commit ไฟล์ต้นทาง ไม่ใช่แค่ bitstream</p></div>
+
+<h2 id="example"><span class="n">12.6</span>ตัวอย่าง: sequence 8 ขั้นตอนด้วยตัวนับ 3 บิต</h2>
+<p>Project 06 เลื่อน RC0–RC2 ผ่าน 8 สถานะ (000 → 111) สถานะละ 2 วินาทีด้วยเฟิร์มแวร์ ลำดับนี้คือตัวนับ 3 บิตพอดี จึงทำใน CLB ได้</p>
+<ol>
+<li>ตั้ง CLBCLK เป็น clock ช้า (เช่นจาก Timer ที่ให้พัลส์ทุก 2 วินาที) แล้วให้ตัวนับ 3 บิตนับ</li>
+<li>ต่อบิตของตัวนับผ่าน BLE แบบ buffer ไปยัง CLBPPSOUT0–2</li>
+<li>ตั้ง <code>RC0PPS</code>, <code>RC1PPS</code>, <code>RC2PPS</code> เป็นรหัส CLBPPSOUT ที่ตรงกัน (0x24–0x26) และเรียงบิตให้ RC0 = บิตสูง ตามตาราง Project 06</li>
+<li>CPU เพียงตั้งค่าแล้วเข้า sleep ได้ ขาทั้งสามเปลี่ยนพร้อมกันในขอบ clock เดียว ไม่มีสถานะกลาง</li>
+</ol>
+<pre data-file="app/seq_clb.c — เปิด CLB หลัง SYSTEM_Initialize() (ร่าง)" data-lang="c"><code><span class="c-p">#define CLB_SWIN_RUN   0x01u           // CLBSWINL bit 0: ให้ตัวนับเดิน</span>
+
+<span class="c-k">void</span> SeqClb_Start(<span class="c-k">void</span>)
+{
+    CLBSWINL = CLB_SWIN_RUN;           <span class="c-c">// ส่งค่าเริ่มต้นเข้า CLB</span>
+    CLBCONbits.EN = <span class="c-n">1</span>;                 <span class="c-c">// เปิดหลัง NVM scanner โหลด config เสร็จ</span>
+}</code></pre>
+<div class="box note"><b>หมายเหตุ</b><p>ตัวอย่างนี้เป็นแนวทาง ทีมยังไม่ได้สังเคราะห์และทดสอบบนบอร์ด ชื่อฟังก์ชันที่ MCC สร้างให้ CLB (เช่น <code>CLB1_Initialize()</code>) ขึ้นกับเวอร์ชันของ Melody ให้ตรวจกับไฟล์ที่ Generate ได้จริง</p></div>
+
+<h2 id="exercise"><span class="n">12.7</span>แบบฝึกหัด</h2>
+<ol>
+<li>LUT 4 input ต้องเก็บกี่บิต และทำไมจึงสร้างฟังก์ชันลอจิก 4 input ใดก็ได้</li>
+<li>ออกแบบ state diagram ของไฟจราจร 3 สี (แดง → เขียว → เหลือง) แล้วบอกว่าต้องใช้ flip-flop กี่ตัว</li>
+<li>อธิบายข้อดีของการทำ debounce ปุ่มใน CLB เทียบกับในเฟิร์มแวร์</li>
+</ol>
+
+<div class="pager"><a href="ch11-oled.html"><small>← ก่อนหน้า</small>บทที่ 11 จอ OLED SSD1306 และ Joystick</a><a class="nx" href="ch13-standards.html"><small>ถัดไป →</small>บทที่ 13 Reset, Watchdog และมาตรฐานการเขียนโค้ด</a></div>
+<div class="foot">คู่มือ PIC16F13145 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS40002519D, XC8 v4.00, MCC Melody (Core 5.9.1)</div>
+</main></div>
+</body></html>
